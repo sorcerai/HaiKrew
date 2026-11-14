@@ -19,7 +19,7 @@ is. HaiKrew stays independent of both herdr and dagr.
   that subset against the real dagr validator.
 - Real `dagr check --strict --json` may report W204 (working attempt without locator) because HaiKrew has no herdr
   pane. Every other finding is a producer defect.
-- Off by default. When disabled: no run model, timers, subprocesses, files, or feature-specific reads.
+- On by default (user decision, 2026-11-13; the first draft had it off). When disabled: no run model, timers, subprocesses, files, or feature-specific reads.
 - No prompts, model calls, review requests, or main-model tokens. It observes existing activity only.
 
 ## Non-goals
@@ -95,7 +95,7 @@ feature does not rely on dagr either (the first draft called `dagr check` at run
   `debounce_ms` timer; later changes do not move its deadline. Changes during a publish coalesce into one follow-up.
   Each candidate and callback carries a run-generation token; disabling or a new session invalidates scheduled
   callbacks. A helper already running may finish its captured snapshot.
-- Settings (`schema.ts`): section `dagr` with `enabled` (bool, false) and `debounce_ms` (int, 1500, 250–10000). No
+- Settings (`schema.ts`): section `dagr` with `enabled` (bool, true) and `debounce_ms` (int, 1500, 250–10000). No
   output-path setting. `dagr` is added explicitly to the pane's settings group list.
 - Pane: a dagr-specific status line in the dagr settings section shows the last publish failure (or "Export requires
   the CLI surface" on desktop, detected once, after which no more process calls are attempted).

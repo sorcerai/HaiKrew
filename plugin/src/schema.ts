@@ -206,7 +206,7 @@ export const SCHEMA: Record<string, Section> = {
     title: "dagr graph",
     help: "Keep .dagr/haikrew.json current for dagr view. Terminal CLI only.",
     fields: {
-      enabled: { label: "Export on", type: "bool", default: false,
+      enabled: { label: "Export on", type: "bool", default: true,
         help: "Write .dagr/haikrew.json in the session folder as the crew works. Off: nothing is written." },
       debounce_ms: { label: "Quiet time (ms)", type: "int", default: 1500, min: 250, max: 10000,
         help: "Wait this long after the last change before writing, so a busy crew is written at most this often." },

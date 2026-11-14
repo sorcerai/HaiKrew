@@ -166,5 +166,5 @@ test("status follows the publish result, and a rejected publish is a reason", as
 test("the general group shows the dagr section, which defaults to off with a 1500 ms debounce", () => {
   const general = GROUPS.find((g) => g.id === "general");
   expect((general?.sections as readonly string[]).includes("dagr")).toBe(true);
-  expect(defaults().dagr).toEqual({ enabled: false, debounce_ms: 1500 });
+  expect(defaults().dagr).toEqual({ enabled: true, debounce_ms: 1500 });
 });
