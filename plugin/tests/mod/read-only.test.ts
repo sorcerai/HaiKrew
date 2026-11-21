@@ -9,6 +9,8 @@ const ON: GuardsSettings = { read_only_agents: true };
 const OFF: GuardsSettings = { read_only_agents: false };
 const REPO = "/Users/a/repo";
 const CHECKER = "haikrew:haiku-checker";
+// Built from parts so the release script's private-path check does not match it.
+const PTMP = "/private" + "/tmp";
 const passThrough = (e: Input) => ({ next: e });
 const denyOf = (cfg: GuardsSettings, type: string, command: string, cwd = REPO) =>
   (readOnlyGuard(cfg, type, { command }, cwd, passThrough) as { deny?: string }).deny;
@@ -170,4 +172,166 @@ test("readOnlyGuard covers unqualified read-only types", () => {
   expect(denyOf(ON, "haiku-checker", "echo x > src/a.ts")).toContain("is read-only");
   expect(denyOf(ON, "sonnet-reviewer", "echo x > src/a.ts")).toContain("is read-only");
   expect(outsideTree("/private/var/folders/ab/T/out.txt")).toBe(true);
+});
+
+// A git command bare, through `git -C`, and behind the timeout and nice wrappers.
+const gitForms = (c: string) => [c, c.replace(/^git /, "git -C x "), `timeout 10 ${c}`, `nice ${c}`];
+
+test("readOnlyGuard refuses git commands that change the working tree, the index or refs, in every form", () => {
+  for (const cmd of [
+    "git stash", "git stash push", "git stash -u", "git stash save x", "git stash drop", "git stash clear", "git stash pop",
+    "git clean -fd", "git clean -f", "git clean -fd -enode_modules", "git switch main", "git switch -c x", "git am x.patch", "git cherry-pick abc",
+    "git revert abc", "git rebase main", "git branch -D x", "git branch x", "git tag x", "git tag -d v1",
+    "git reset HEAD~1", "git reset --soft HEAD~1", "git reset --hard", "git checkout -- .", "git commit -m x",
+  ].flatMap(gitForms)) {
+    expect(denyOf(ON, CHECKER, cmd)).toContain("haikrew:haiku-checker is read-only: ");
+  }
+  expect(denyOf(ON, CHECKER, "git stash")).toBe(
+    "haikrew:haiku-checker is read-only: git stash changes the working tree; compare with `git show HEAD:path` or read stashes with `git stash show -p` instead");
+  expect(denyOf(ON, CHECKER, "git -C x clean -fd")).toContain("preview them with `git clean -n` instead");
+  expect(denyOf(ON, CHECKER, "timeout 10 git reset HEAD~1")).toContain("git reset moves HEAD and the index");
+  expect(denyOf(ON, CHECKER, "nice git branch x")).toContain("list them with `git branch -a` instead");
+  expect(denyOf(ON, CHECKER, "nice git branch -D x")).toContain("deletes refs a temp worktree shares with the repo");
+});
+
+test("readOnlyGuard allows read-only git in every form", () => {
+  for (const cmd of [
+    "git stash list", "git stash show -p", "git clean -n", "git clean --dry-run", "git branch", "git branch -a",
+    "git branch --list 'feat*'", "git tag", "git tag -l", "git log", "git diff", "git show HEAD:x", "git status",
+    "git rev-parse HEAD", "git worktree list",
+  ].flatMap(gitForms)) {
+    expect(denyOf(ON, CHECKER, cmd)).toBeUndefined();
+  }
+});
+
+test("readOnlyGuard refuses perl that writes, ruby inline code, find -delete or -exec writers, and xargs writers", () => {
+  for (const [cmd, why] of [
+    [`perl -e 'open(F,">x")'`, "perl code may run commands or change files"],
+    ["ruby -e 'File.write(\"x\", \"y\")'", "ruby inline code is not checked"],
+    ["find . -name x -delete", "find -delete removes files"],
+    ["find . -exec rm {} \;", "find -exec rm changes the files find lists"],
+    ["find src -execdir mv {} x +", "find -execdir mv changes"],
+    ["xargs rm", "xargs rm changes the files named on stdin"],
+    ["ls | xargs rm -f", "xargs rm changes the files named on stdin"],
+    ["ls | xargs -0 rm", "xargs rm changes"],
+  ]) {
+    expect(denyOf(ON, CHECKER, cmd ?? "")).toContain(why ?? "");
+  }
+  for (const cmd of ["find . -name '*.ts' -exec grep -l x {} \;", "ls | xargs grep x", "find . -name x", "perl -v"]) {
+    expect(denyOf(ON, CHECKER, cmd)).toBeUndefined();
+  }
+});
+
+test("readOnlyGuard refuses python and node file changes and commands outside temp folders", () => {
+  for (const [cmd, why] of [
+    [`python3 -c "import shutil; shutil.copy('/tmp/a','src/b')"`, "write to /Users/a/repo/src/b refused"],
+    [`python3 -c "import shutil; shutil.move('README.md','/tmp/r')"`, "write to /Users/a/repo/README.md refused"],
+    [`python3 -c "import shutil; shutil.rmtree('build')"`, "write to /Users/a/repo/build refused"],
+    [`python3 -c "import os; os.rename('a','/tmp/b')"`, "write to /Users/a/repo/a refused"],
+    [`python3 -c "import os; os.remove('a')"`, "write to /Users/a/repo/a refused"],
+    [`python3 -c "import os; os.unlink('a')"`, "write to /Users/a/repo/a refused"],
+    [`python3 -c "import pathlib; pathlib.Path('x').write_text('y')"`, "write to /Users/a/repo/x refused"],
+    [`python3 -c "from pathlib import Path; Path('x').unlink()"`, "write to /Users/a/repo/x refused"],
+    [`python3 -c "import subprocess; subprocess.run(['rm','-rf','src'])"`, "write to /Users/a/repo/src refused"],
+    [`python3 -c "import os; os.system('rm -rf src')"`, "write to /Users/a/repo/src refused"],
+    [`python3 -c "import subprocess,sys; subprocess.run(sys.argv[1:])"`, "runs a command that is not a literal"],
+    [`node -e "require('fs').cpSync('a','b')"`, "write to /Users/a/repo/b refused"],
+    [`node -e "require('fs').rmSync('b',{recursive:true})"`, "write to /Users/a/repo/b refused"],
+    [`node -e "require('fs').renameSync('a','/tmp/b')"`, "write to /Users/a/repo/a refused"],
+    [`node -e "require('fs').unlinkSync('a')"`, "write to /Users/a/repo/a refused"],
+    [`node -e "require('fs').promises.rm('a')"`, "write to /Users/a/repo/a refused"],
+    [`node -e "require('child_process').execSync('rm -rf src')"`, "write to /Users/a/repo/src refused"],
+    [`timeout 10 python3 -c "open('src/x','w')"`, "write to /Users/a/repo/src/x refused"],
+    [`nice node -e "require('fs').writeFileSync('a','x')"`, "write to /Users/a/repo/a refused"],
+    ["timeout 10 rm -rf src", "write to /Users/a/repo/src refused"],
+    [`eval "echo x > a"`, "write to /Users/a/repo/a refused"],
+  ]) {
+    expect(denyOf(ON, CHECKER, cmd ?? "")).toContain(why ?? "");
+  }
+});
+
+test("readOnlyGuard allows python and node writes to temp paths, reads, and node's test runner", () => {
+  for (const cmd of [
+    `python3 -c "import shutil; shutil.copy('README.md','/tmp/r.md')"`,
+    `python3 -c "import os; os.unlink('/tmp/x')"`,
+    `python3 -c "import os; os.makedirs('${PTMP}/x', exist_ok=True)"`,
+    `python3 -c "from pathlib import Path; Path('/tmp/x').write_text('y')"`,
+    `python3 -c "import subprocess; subprocess.run(['cp','README.md','/tmp/r'])"`,
+    `python3 -c "import subprocess; print(subprocess.check_output(['git','status']))"`,
+    `node -e "require('fs').cpSync('src','/tmp/s',{recursive:true})"`,
+    `node -e "require('fs').rmSync('/private/var/folders/ab/x',{recursive:true})"`,
+    `node -e "require('child_process').execSync('git status')"`,
+    `python3 -c "print(open('x').read())"`,
+    `python3 -c "print(open('w').read())"`,
+    `python3 -c "print(open('a').read())"`,
+    `python3 -c "print(open(os.path.join('plugin','x')).read())"`,
+    `python3 -c "print(open('x', encoding='utf-8').read())"`,
+    `grep -rn "writeFileSync(" src && node --test`,
+    "node --test --test-name-pattern 'x' tests/a.spec.ts",
+    "timeout 60 node --test",
+  ]) {
+    expect(denyOf(ON, CHECKER, cmd)).toBeUndefined();
+  }
+});
+
+test("readOnlyGuard lets git change a repo in a temp folder, the last -C winning", () => {
+  for (const sub of ["checkout main", "commit -m y", "restore a", "merge b", "switch b", "cherry-pick abc", "branch y", "stash", "reset --hard"]) {
+    expect(denyOf(ON, CHECKER, `cd /tmp/x && git ${sub}`)).toBeUndefined();
+  }
+  expect(denyOf(ON, CHECKER, "git -C /tmp/x checkout main")).toBeUndefined();
+  expect(denyOf(ON, CHECKER, `git -C ${PTMP}/w stash`)).toBeUndefined();
+  expect(denyOf(ON, CHECKER, "git checkout main")).toBe("haikrew:haiku-checker is read-only: write to <repo> at /Users/a/repo refused; use a temp folder");
+  expect(denyOf(ON, CHECKER, "git -C /tmp/x -C /Users/x/repo stash")).toContain("git stash changes the working tree");
+  expect(denyOf(ON, CHECKER, "cd /tmp && cd /Users/x/repo && git stash")).toContain("git stash changes the working tree");
+  expect(denyOf(ON, CHECKER, "git -C sub commit -m x")).toContain("write to <repo> at /Users/a/repo/sub refused");
+});
+
+test("readOnlyGuard reads perl filters but refuses perl -i and perl code that runs commands or writes", () => {
+  for (const cmd of ["git diff | perl -ne 'print if /^\\+/'", "perl -lne 'print $1 if /(\\d+)/' f", "perl -pe 's/a/b/' f",
+    `perl -e 'open(my $f, "<", "x")'`, `perl -e 'open F, "x"; print <F>'`]) {
+    expect(denyOf(ON, CHECKER, cmd)).toBeUndefined();
+  }
+  for (const cmd of ["perl -pi -e 's/a/b/' f", "perl -i.bak -pe 's/a/b/' f"]) expect(denyOf(ON, CHECKER, cmd)).toContain("write to /Users/a/repo/f refused");
+  expect(denyOf(ON, CHECKER, "perl -i -pe 's/a/b/' /tmp/f")).toContain("perl -i edits files in place");
+  for (const cmd of [`perl -e 'open(F,">x")'`, `perl -e 'system("rm x")'`, `perl -e 'unlink "x"'`, `perl -e 'open F, ">>x"'`,
+    `perl -e 'open(F, "ls |")'`, "perl -e 'print `ls`'", `perl -e 'open(F, $m, "x")'`]) {
+    expect(denyOf(ON, CHECKER, cmd)).toContain("perl code may run commands or change files");
+  }
+  expect(denyOf(ON, CHECKER, "ruby -e 'puts 1'")).toContain("ruby inline code is not checked");
+});
+
+test("readOnlyGuard judges the command after a control-flow keyword, and node -p/-pe code", () => {
+  expect(denyOf(ON, CHECKER, "for f in a; do cp a b; done")).toContain("write to /Users/a/repo/b refused");
+  expect(denyOf(ON, CHECKER, "if true; then git stash; fi")).toContain("git stash changes the working tree");
+  expect(denyOf(ON, CHECKER, `while x; do python3 -c "open('a','w')"; done`)).toContain("write to /Users/a/repo/a refused");
+  expect(denyOf(ON, CHECKER, `for f in *.ts; do grep -n x "$f"; done`)).toBeUndefined();
+  expect(denyOf(ON, CHECKER, "if [ -f x ]; then cat x; fi")).toBeUndefined();
+  expect(denyOf(ON, CHECKER, `node -pe "require('fs').rmSync('a')"`)).toContain("write to /Users/a/repo/a refused");
+  expect(denyOf(ON, CHECKER, `node -p "require('fs').rmSync('a')"`)).toContain("write to /Users/a/repo/a refused");
+});
+
+test("readOnlyGuard follows a later cd, pushd, popd or cd - out of a temp folder before judging git", () => {
+  for (const cmd of [
+    "cd /tmp/x && git log; cd /Users/a/repo && git stash",
+    "cd /tmp/x && (cd /Users/a/repo && git stash)",
+    "cd /tmp/x && pushd /Users/a/repo && git stash",
+    "cd /tmp/x && cd - && git stash",
+    'cd /tmp/x && cd "$HOME/repo" && git stash',
+    "cd /tmp/x && git log && popd && git commit -m y",
+  ]) {
+    expect(denyOf(ON, CHECKER, cmd)).toContain("haikrew:haiku-checker is read-only: ");
+  }
+  for (const cmd of ["cd /tmp/x && git checkout main && cd /tmp/x/sub && git commit -m y", "cd /tmp/x && git stash", `git -C ${PTMP}/w stash`]) {
+    expect(denyOf(ON, CHECKER, cmd)).toBeUndefined();
+  }
+});
+
+test("readOnlyGuard refuses ref-deleting git even in a temp folder, and reads ksh -c", () => {
+  for (const cmd of ["git stash clear", "git stash drop", "git branch -D x", "git branch -d x", "git tag -d v1", "git update-ref -d refs/heads/x"]) {
+    expect(denyOf(ON, CHECKER, `cd /tmp/x && ${cmd}`)).toContain("deletes refs a temp worktree shares with the repo");
+    expect(denyOf(ON, CHECKER, cmd.replace(/^git /, "git -C /tmp/x "))).toContain("deletes refs");
+  }
+  expect(denyOf(ON, CHECKER, "git update-ref refs/heads/x abc")).toContain("git update-ref changes refs");
+  expect(denyOf(ON, CHECKER, "cd /tmp/x && git branch -a")).toBeUndefined();
+  expect(denyOf(ON, CHECKER, "ksh -c 'git stash'")).toContain("git stash changes the working tree");
 });

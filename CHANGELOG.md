@@ -1,4 +1,13 @@
-HaiKrew is a Claude Code mod. It sets the model used for agent launches (the gate), adds squeeze and read guards on tool calls, keeps a ledger of agent runs, and shows the crew in a `/haikrew` pane. Release 0.1.0 introduced the gate, guards, ledger, pane, the haiku-coder and haiku-scout agents and the crew-overseer skill. Releases 0.4.0 to 0.5.5 added per-task model rules, rule effort and selectors, checks, ledger suggestions and a packaging change. Releases 0.6.0 to 0.6.5 redesigned the `/haikrew` pane and the band above the prompt, made the crew the default route for spec-able work, gave subagents names, set token warnings per model and added review tiers. The newest release covered here is 0.6.16, dated 2026-11-20. 0.6.14, dated 2026-11-02, was the first from the sorcerai/HaiKrew fork.
+HaiKrew is a Claude Code mod. It sets the model used for agent launches (the gate), adds squeeze and read guards on tool calls, keeps a ledger of agent runs, and shows the crew in a `/haikrew` pane. Release 0.1.0 introduced the gate, guards, ledger, pane, the haiku-coder and haiku-scout agents and the crew-overseer skill. Releases 0.4.0 to 0.5.5 added per-task model rules, rule effort and selectors, checks, ledger suggestions and a packaging change. Releases 0.6.0 to 0.6.5 redesigned the `/haikrew` pane and the band above the prompt, made the crew the default route for spec-able work, gave subagents names, set token warnings per model and added review tiers. The newest release covered here is 0.6.17, dated 2026-11-21. 0.6.14, dated 2026-11-02, was the first from the sorcerai/HaiKrew fork.
+
+## 0.6.17 — 2026-11-21
+
+Read-only agents (haiku-checker, sonnet-reviewer, Explore) close more ways to write. Each change went through three review rounds.
+- Git: `git stash` drop and clear, `branch -d`, `tag -d` and `update-ref -d` are refused everywhere, also in temp folders. Other git writes are allowed only in a temp folder. `-C` is followed, and the last one wins.
+- The working folder is tracked through each command. `cd` and `pushd` move it. `popd`, a bare `cd`, `cd -` and targets with `$` or backticks make it unknown, and an unknown folder never counts as temp.
+- `timeout`, `nice`, `xargs` and `find -exec` are looked through. A write through `xargs` or `find` is refused.
+- Interpreters: Python `open` counts as a write only with a `w`, `a`, `x` or `+` mode. Moves and renames check both paths. A `subprocess` or `child_process` call with a literal command is checked like a shell command, and any other call is refused. `perl` is refused only for `-i` or code that runs commands or writes files. `ruby -e` is refused. `node -p` counts as inline code, `node --test` does not.
+- `if`, `then`, `while`, `do` and the other shell keywords are read through. `ksh` counts as a shell.
 
 ## 0.6.16 — 2026-11-20
 
