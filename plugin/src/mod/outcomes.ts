@@ -179,6 +179,9 @@ export function checkerBucket(runs: Run[], job: string, lang: string, size: stri
     if (defects !== null) {
       out.checked = defects > 0 ? 0 : out.checked + 1;
       out.skipped = 0;
+    } else if (run.checked_by && outcome(run) === "fail") {
+      out.checked = 0;
+      out.skipped = 0;
     } else if (run.checker_skipped === true) out.skipped += 1;
   }
   return out;

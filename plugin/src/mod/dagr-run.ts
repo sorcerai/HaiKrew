@@ -201,10 +201,19 @@ function findTask(agentId: string): Task | undefined {
   return tasks.find((task) => task.agentId === agentId);
 }
 
+function uniqueTaskId(agentId: string): string {
+  const base = `a-${agentId.slice(0, 8)}`;
+  if (!tasks.some((t) => t.id === base)) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base}-${n}`;
+    if (!tasks.some((t) => t.id === candidate)) return candidate;
+  }
+}
+
 function createTask(agentId: string, now: number): Task {
   if (tasks.length === 0) runStartedMs = now;
   const task: Task = {
-    id: `a-${agentId.slice(0, 8)}`,
+    id: uniqueTaskId(agentId),
     agentId,
     name: "",
     type: "agent",

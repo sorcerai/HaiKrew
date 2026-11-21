@@ -4,6 +4,7 @@
  */
 import { test, expect } from "claude-code/testing";
 import { cachedLine } from "./pane.ts";
+import { noteSeamStart, noteSeamStop, resetSeams } from "./seam.ts";
 
 type Host = { store: Map<string, unknown>; opened: string[] };
 
@@ -337,4 +338,53 @@ test("the desktop's Insights card suggests a routing rule, and its Add rule butt
   expect(page).toContain("haiku passed 8 of 9 judged runs");
   await m.press({ key: "insight-rule-0" });
   expect((h.store.get("settings") as { gate: { rules: string[] } }).gate.rules[0]).toBe("job:implement+lang:rust=haiku");
+});
+
+test("session.start registers board and recall even while agents.control is off", async (ctx: any, on: any) => {
+  host(on);
+  const registered: string[] = [];
+  on("session.start", async (_$: unknown, e: { cwd: string }) => ({ cwd: e.cwd }));
+  on("command.register", async () => ({ value: undefined }));
+  on("tool.register", async (_$: unknown, e: { name: string }) => {
+    registered.push(e.name);
+    return { value: { tool: e.name } };
+  });
+  await ctx.session.start({ sessionId: "s-tools", cwd: "/repo" });
+  expect(registered).toContain("board");
+  expect(registered).toContain("recall");
+  expect(registered).not.toContain("status");
+});
+
+test("ledger shows late_fail as failed and unjudged models as a dash instead of 0%", async (ctx: any, on: any) => {
+  const h = host(on);
+  h.store.set("ledger", {
+    runs: [
+      { ts: "2026-10-12T14:02:00Z", session: "s", agent_id: "r1", agent_type: "haiku-coder",
+        model: "claude-haiku-5-5", job: "implement", lang: "ts", duration_s: 10, tokens_in: 100, tokens_out: 50,
+        cache_read: 0, tool_calls: 1, attempts: 1, self_verdict: "pass", verdict: "pass", checked_by: "Rev",
+        late_fail: true, quality: 1, tokens_estimated: false },
+      { ts: "2026-10-12T14:05:00Z", session: "s", agent_id: "r2", agent_type: "haiku-coder",
+        model: "claude-sonnet-5-5", job: "implement", lang: "ts", duration_s: 10, tokens_in: 100, tokens_out: 50,
+        cache_read: 0, tool_calls: 1, attempts: 1, self_verdict: "pass", quality: 1, tokens_estimated: false },
+    ],
+    buckets: [],
+  });
+  const m = await open(ctx);
+  await m.press({ key: "tab-ledger" });
+  const text = await drawnText(m);
+  expect(text).toContain("late fail");
+  expect(text).toContain("—");
+});
+
+test("rendering the pane leaves the pending seam message for the stop hook", async (ctx: any, on: any) => {
+  host(on);
+  on("agent.list", async () => ({ value: [{ id: "s2", status: "failed" }, { id: "s1", status: "completed" }] }));
+  resetSeams();
+  noteSeamStart("s1", "/repo");
+  noteSeamStart("s2", "/repo");
+  expect(noteSeamStop("s1")).toBeNull();
+  await open(ctx);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(noteSeamStop("s2")).toContain("seam check: 2 agents");
+  resetSeams();
 });

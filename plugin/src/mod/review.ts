@@ -185,12 +185,14 @@ function checkerSkip(input: ReviewInput, cfg: ReviewSettings): { skip: boolean; 
 export function reviewPlan(input: ReviewInput, cfg: ReviewSettings, allowOpus: boolean): ReviewPlan {
   if (!cfg.enabled) return { tier: "none", reviewer: null, reasons: ["review is off"] };
   if (input.paths.length === 0) return { tier: "none", reviewer: null, reasons: ["changed no files"] };
-  // Scratch files (system temp, the session scratchpad) are not the working tree: no review note for them.
-  if (input.paths.every(outsideTree)) return { tier: "none", reviewer: null, reasons: ["changed only scratch files"] };
-  const docs = input.paths.every(isDoc);
-  const deep = deepReasons(input, cfg, docs);
-  if (deep.length > 0) return deepPlan(input, cfg, allowOpus, deep);
-  const allLight = input.paths.every((p) => cfg.light_paths.some((g) => pathGlob(g, p)));
+  // Scratch files (system temp, the session scratchpad) are not the working tree: drop them before tier checks.
+  const paths = input.paths.filter((p) => !outsideTree(p));
+  if (paths.length === 0) return { tier: "none", reviewer: null, reasons: ["changed only scratch files"] };
+  const scoped = paths.length === input.paths.length ? input : { ...input, paths };
+  const docs = paths.every(isDoc);
+  const deep = deepReasons(scoped, cfg, docs);
+  if (deep.length > 0) return deepPlan(scoped, cfg, allowOpus, deep);
+  const allLight = paths.every((p) => cfg.light_paths.some((g) => pathGlob(g, p)));
   // An explored run is checked properly: a light glance would not tell whether the cheaper model did well.
   if ((docs || (allLight && input.lines < cfg.light_lines)) && input.testsPassed !== false && !input.explored) {
     const reasons = [`only light paths changed, ${input.lines} lines`];

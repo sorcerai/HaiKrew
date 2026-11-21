@@ -46,6 +46,12 @@ test("testsClaim ignores a zero count, which says nothing either way", () => {
   expect(testsClaim("5 passed\n0 failed")).toBe(true);
 });
 
+test("testsClaim treats single-line failed-before-passed summaries as failing", () => {
+  expect(testsClaim("2 failed, 18 passed in 1.2s")).toBe(false);
+  expect(testsClaim("Tests: 1 failed, 9 passed, 10 total")).toBe(false);
+  expect(testsClaim("3 failed, 0 passed")).toBe(false);
+});
+
 test("reviewNote words each tier", () => {
   const d = reviewNote("Isaac Newline", deep, ["a", "b", "c"], 140);
   expect(d).toContain("HaiKrew review: Isaac Newline finished (3 files, ~140 lines)");

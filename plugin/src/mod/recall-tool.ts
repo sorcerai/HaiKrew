@@ -13,7 +13,7 @@ export type ToolEnv = { root: string; fs: RecallFs; http: RecallHttp };
 /** The tool's answer: the hits as text, or the reason it was refused or failed. */
 export type ToolReply = { deny: string } | { result: string };
 
-const OFF = "Recall is off. The person can turn it on in /haikrew: Settings › Recall.";
+const OFF = "Recall is off. The person can turn it on in /haikrew: Settings › General › Recall.";
 const LOOPBACK = "recall.url must be a loopback address (127.0.0.1, ::1 or localhost).";
 
 /** Answers a `recall` call with the best matches from the person's indexed conversations. */

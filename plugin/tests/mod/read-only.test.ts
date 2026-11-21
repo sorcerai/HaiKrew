@@ -1,6 +1,6 @@
 /** Write detection (sh -c, sed -i, curl -o, dd, git repo rewrites, quoted and dynamic targets) and the read-only guard. */
 import { expect, test } from "claude-code/testing";
-import { shellWrites } from "../../src/mod/shell-writes.ts";
+import { outsideTree, shellWrites } from "../../src/mod/shell-writes.ts";
 import { callerType, commandDir, readOnlyGuard, resolvePath } from "../../src/mod/guards.ts";
 import type { GuardsSettings } from "../../src/mod/guards.ts";
 import type { Input } from "../../src/mod/api.ts";
@@ -125,4 +125,49 @@ test("callerType takes the live agent list's type when the crew row has none", a
   expect(await callerType(list, "agent-zz-1")).toBe("haikrew:haiku-checker");
   expect(await callerType(list, "agent-zz-2")).toBe("");
   expect(await callerType(async () => { throw new Error("no list"); }, "agent-zz-1")).toBe("");
+});
+
+test("readOnlyGuard allows interpreter writes, tee and check-only git apply when every target is temp", () => {
+  for (const cmd of [
+    `python3 -c "open('/tmp/x.json','w').write('1')"`,
+    "python3 - <<'EOF'\nimport json\nwith open(\"/tmp/x.json\", \"w\") as f:\n    json.dump({\"v\": \"1.2\"}, f)\nEOF",
+    `node -e "require('fs').writeFileSync('/tmp/out.json', '{}')"`,
+    `cd /tmp && python3 -c "open('x.json','w')"`,
+    "grep writeFileSync src; node --test x.test.ts",
+    "git apply --check p.diff",
+    "cmd | tee",
+    "cmd | tee /tmp/out.txt",
+  ]) {
+    expect(denyOf(ON, CHECKER, cmd)).toBeUndefined();
+  }
+});
+
+test("readOnlyGuard denies interpreter writes to the repo or to no literal path", () => {
+  expect(denyOf(ON, CHECKER, `python3 -c "open('src/x.ts','w')"`)).toContain("write to /Users/a/repo/src/x.ts refused");
+  expect(denyOf(ON, CHECKER, `node -e "require('fs').writeFileSync('README.md','x')"`)).toContain("write to /Users/a/repo/README.md refused");
+  expect(denyOf(ON, CHECKER, "python3 - <<'EOF'\nopen('/tmp/a', 'w')\nopen('src/b.py', 'w')\nEOF")).toContain("write to /Users/a/repo/src/b.py refused");
+  expect(denyOf(ON, CHECKER, `python3 -c "import sys; open(sys.argv[1],'w')" src/x.ts`)).toContain("not a literal");
+  expect(denyOf(ON, CHECKER, `python3 -c "open('/tmp/a','w')" > /tmp/log; python3 -c "open('a.ts','w')"`)).toContain("write to /Users/a/repo/a.ts refused");
+  expect(denyOf(ON, CHECKER, "python3 - <<'EOF' 2>&1 | tail -5\nopen('src/x.ts','w')\nEOF")).toContain("write to /Users/a/repo/src/x.ts refused");
+  expect(denyOf(ON, CHECKER, "python3 - <<'EOF' && echo ok\nopen('src/x.ts','w')\nEOF")).toContain("write to /Users/a/repo/src/x.ts refused");
+  expect(denyOf(ON, CHECKER, "cat <<'EOF' | python3\nopen('src/x.ts','w')\nEOF")).toContain("write to /Users/a/repo/src/x.ts refused");
+  expect(denyOf(ON, CHECKER, "python3 - <<'EOF' | tail -5\nopen('/tmp/x.txt','w')\nEOF")).toBeUndefined();
+  expect(denyOf(ON, CHECKER, `(python3 -c "open('src/x.ts','w')")`)).toContain("write to /Users/a/repo/src/x.ts refused");
+  expect(denyOf(ON, CHECKER, `python3 \\\n  -c "open('src/x.ts','w')"`)).toContain("write to /Users/a/repo/src/x.ts refused");
+  expect(denyOf(ON, CHECKER, `${"eval ".repeat(5000)}echo x > /tmp/a`)).toContain("too deep");
+});
+
+test("readOnlyGuard denies git apply, rm, mv, patch and tee into the repo", () => {
+  expect(denyOf(ON, CHECKER, "git apply p.diff")).toContain("git apply changes files in the repo");
+  expect(denyOf(ON, CHECKER, "git rm a.ts")).toContain("git rm changes files in the repo");
+  expect(denyOf(ON, CHECKER, "git mv a b")).toContain("git mv changes files in the repo");
+  expect(denyOf(ON, CHECKER, "echo x > /tmp/a; git rm src/x.ts")).toContain("git rm changes files in the repo");
+  expect(denyOf(ON, CHECKER, "patch -p1 < x.diff")).toContain("patch edits files in place");
+  expect(denyOf(ON, CHECKER, "cmd | tee src/x")).toContain("write to /Users/a/repo/src/x refused");
+});
+
+test("readOnlyGuard covers unqualified read-only types", () => {
+  expect(denyOf(ON, "haiku-checker", "echo x > src/a.ts")).toContain("is read-only");
+  expect(denyOf(ON, "sonnet-reviewer", "echo x > src/a.ts")).toContain("is read-only");
+  expect(outsideTree("/private/var/folders/ab/T/out.txt")).toBe(true);
 });

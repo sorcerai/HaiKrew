@@ -146,6 +146,10 @@ function drawCritter(put: (x: number, y: number, c: number) => void, c: Critter)
     const colour = ch === "o" ? c.body : ch === "e" && !c.asleep ? EYE : shadeColour;
     put(c.x + dx, c.y + dy, c.dim ? mix(colour, NAVY, 0.5) : colour);
   }));
+  if (c.alert) {
+    put(c.x + 3, c.y - 2, 0xe05252);
+    put(c.x + 3, c.y - 3, 0xe05252);
+  }
 }
 
 /** The scene as base64 of `cols * SCENE_ROWS` cells, each `[U+2580, top, bottom]` as little-endian u32 triplets. */

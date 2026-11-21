@@ -143,3 +143,12 @@ test("bucketStats files runs with no features under size '?', and reads no late_
   ]);
   expect(bucketStats(runs, { job: "implement", lang: "ts", size: "small" })).toEqual([]);
 });
+
+test("bucketStats normalizes full model IDs to model families so chooseModel can pick from real ledger data", () => {
+  const runs: PolicyRun[] = Array.from({ length: 9 }, () => run({ model: "claude-haiku-5-5", verdict: "pass", decision: small }));
+  const stats = bucketStats(runs, { job: "implement", lang: "ts", size: "small" });
+  expect(stats).toEqual([{ model: "haiku", runs: 9, judged: 9, passes: 9, late_fails: 0 }]);
+  expect(chooseModel({ clef: clef("sonnet"), bucketStats: stats, explore: 1, cfg: NO_EXPLORE })).toMatchObject({
+    model: "haiku", source: "data",
+  });
+});

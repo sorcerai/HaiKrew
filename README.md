@@ -87,13 +87,28 @@ When a finished agent changes files, it gets a tier and the main conversation ge
 
 - One row per finished subagent: model, job, language, time, tokens and verdict. Tokens are new work (input, cache writes and output); cache reads are kept apart.
 - Claude Code limits a mod's file read to 4 MiB. A longer transcript goes through `haikrew digest`, which streams it. Where that cannot run (the desktop app has no process runner), the run gets a partial row: live token counts when they exist, no verdict, and its changes still get a review tier.
-- A run is judged by the last `VERDICT:` or `STATUS: done|blocked` line of its final message. Runs with neither are unjudged and left out of pass rates.
+- A run's own `VERDICT:` or `STATUS: done|blocked` line is recorded as a self-report (`self_verdict`). Pass rates, Track record, and Insights count only **judged** runs: runs checked by a checker/reviewer (`checked_by`), or flagged `late_fail`.
 - The newest `ledger.raw_limit` (200) rows are kept in full. Older rows fold into monthly averages, and those older than `ledger.yearly_after_months` (12) into yearly ones.
 - Track record suggests a stronger model for a tagged job when Haiku or Sonnet passes under 60% over 4 or more judged runs. It suggests a cheaper model when Sonnet or Opus passes 90% or more over 8 or more, unless the model below has 4 or more judged runs of that job that pass poorly. Untagged runs get an inferred job, marked "(inferred)", which gets no rule suggestions.
 - Insights picks the cheapest model that passes 80% or more over 8 or more judged runs for a job and language (Opus only when allowed). That bar is separate from the Track record thresholds above.
-- A suggested rule is added to `gate.rules` only after its button is pressed twice.
+- Track record's suggested-rule button adds to `gate.rules` only after it is pressed twice; the Insights card's Add rule button adds immediately.
 - The Insights card and `haikrew analyze` show checked pass rates, late failures, escalations, tokens per accepted result and the checker catch rate.
-- The ledger and review packets live in the mod's store. The mod reads no credentials and writes no other files.
+- The ledger, settings, decisions and review packets live in the mod's store. The mod reads no credentials. When `dagr.enabled` is on (terminal CLI), `haikrew dagr-publish` writes `.dagr/haikrew.json` (and `.dagr/.gitignore` if it creates `.dagr/`); when `recall.enabled` is on, `haikrew recall index` writes shards under `~/.claude/plugins/store/haikrew-recall/`.
+
+### Crew board & read-only guards
+
+- **Read-only agents** (`guards.read_only_agents`, on by default): Bash commands that write outside system temp folders are denied for `haiku-checker`, `sonnet-reviewer`, and `Explore`.
+- **File claims** (`board.claims`, default `warn`): parallel agents automatically claim paths they own (`owns=` tag) or write. In `warn` mode, a conflicting write is refused once with the holder's name and allowed on a second attempt; in `deny` mode it stays blocked.
+- **Board tool** (`mcp__haikrew__board`): lets agents `query` claims/decisions on paths, `decide` a shared note (`board.decisions`, default `true`), report a `status` blocker, or read a director `summary`. Not gated by `agents.control`.
+
+### Recall
+
+- Off by default (`recall.enabled`). Indexes past Claude Code transcripts locally via a loopback Embedkit server (`recall.url`, default `http://127.0.0.1:18770`). Nothing leaves the machine.
+- Use `haikrew recall index|search|prune|reset` from the CLI or the `mcp__haikrew__recall` tool in sessions (not gated by `agents.control`).
+
+### dagr export
+
+- On by default (`dagr.enabled`, terminal CLI only). Publishes a live dagr contract-v3 snapshot of the crew to `<cwd>/.dagr/haikrew.json` (debounced by `dagr.debounce_ms`). Never touches bellwether's `.dagr/run.json`. View with `dagr view .dagr/haikrew.json`.
 
 ### Decider (shadow mode)
 
@@ -148,10 +163,18 @@ Settings are stored in the mod's store and apply to every session. Edit them in 
 | `squeeze.enabled` | `true` | Route matching build and test commands through `haikrew squeeze`. |
 | `squeeze.max_lines` | `20` | Lines a squeezed summary prints. |
 | `read_guard.max_lines` | `600` | Whole-file reads of longer files return an outline and ask for a range. |
+| `guards.read_only_agents` | `true` | Refuse Bash writes outside system temp folders by read-only agents (`haiku-checker`, `sonnet-reviewer`, `Explore`). |
+| `board.claims` | `warn` | File claim conflicts between parallel agents: `off`, `warn` (refuse once, allow retry) or `deny`. |
+| `board.decisions` | `true` | Allow agents to record and query shared decisions through the `board` tool. |
 | `ledger.enabled` | `true` | Record finished subagents. |
 | `ledger.raw_limit` | `200` | Newest rows kept in full. |
 | `ledger.late_fail_days` | `5` | Window for late-failure flags. |
-| `agents.control` | `off` | What agents may do through HaiKrew's tools: `off`, `read` or `change`. Agents can never change this setting or Allow Opus. |
+| `dagr.enabled` | `true` | Publish `.dagr/haikrew.json` live during CLI sessions. |
+| `dagr.debounce_ms` | `1500` | Minimum interval between `.dagr/haikrew.json` writes. |
+| `recall.enabled` | `false` | Enable semantic search over past transcripts via local Embedkit. |
+| `recall.url` | `http://127.0.0.1:18770` | Loopback-only Embedkit URL for Recall. |
+| `recall.model`, `recall.dims`, `recall.max_mb` | empty, `768`, `200` | Embedkit model (empty = server default), vector width, and store cap in MB. |
+| `agents.control` | `off` | What agents may do through HaiKrew's control/review tools: `off`, `read` or `change`. Agents can never change `agents.control`, `gate.enabled`, `gate.allow_opus`, `gate.pinned_types`, or `gate.rules_override`. `board` and `recall` are not gated by this setting. |
 | `pane.update_check` | `true` | Check GitHub every 6 hours for a newer version. |
 | `pane.open_on_start` | `false` | Open the pane when a session starts. |
 | `band.show` | `true` | Show the crew above the prompt (desktop app). |
@@ -174,8 +197,10 @@ The CLI runs anywhere Node 22.18 or later runs. The examples use `haikrew`, the 
 | `haikrew verify` | Run `.haikrew/verify` if present, or an inferred build and test. Prints one `VERDICT:` line. |
 | `haikrew patterns check [--dir PATH] [--max-files N] [--max-lines N]` | Check a folder of `.md` pattern files against the caps (20 files, 40 lines). Exit 0 within caps, 1 on violations, 2 if the folder is missing. |
 | `haikrew analyze [--store PATH]` | Print the routing analysis shown in the Insights card, as a table. |
-| `haikrew late-failures [--days N]` | Flag late failures in the newest ledger store file (window 5 days by default) and write `haikrew-late.json`. |
+| `haikrew late-failures [--days N]` | Flag late failures in the newest ledger store file (default from `ledger.late_fail_days`, 5 days) and write `haikrew-late.json`. |
 | `haikrew digest <transcript>` | Print one JSON line summing up a subagent transcript of any size. The mod calls this for a transcript over its 4 MiB read limit. |
+| `haikrew dagr-publish <json>` | Validate a dagr contract-v3 snapshot and atomically write `.dagr/haikrew.json` in the current directory. |
+| `haikrew recall index\|search\|prune\|reset` | Index transcripts into `~/.claude/plugins/store/haikrew-recall/`, search by meaning, prune old chunks, or reset an index. |
 
 ## Clefkit (companion)
 

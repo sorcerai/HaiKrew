@@ -140,6 +140,10 @@ describe("checkRun", () => {
     assertFinding(mutate((d) => (d.generated_at = "10 am")), "generated_at");
   });
 
+  it("requires an ISO run.started_at", () => {
+    assertFinding(mutate((d) => (d.run.started_at = "not-a-date")), "run.started_at");
+  });
+
   it("requires projects to be an array", () => {
     assertFinding(mutate((d) => (d.projects = {})), "projects");
   });

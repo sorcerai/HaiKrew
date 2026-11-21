@@ -66,7 +66,7 @@ export function run(argv: string[], opts: SqueezeOptions = SQUEEZE_OPTIONS): num
   const code = err ? (err.code === "ENOENT" ? 127 : 1) : (proc.status ?? 1);
   const notes = err ? [`squeeze: ${err.message}`] : [];
   const log = writeLog(argv, err ? `${captured}${err.message}\n` : captured);
-  const body = summarize(argv.join(" "), captured).slice(0, maxLines - 2 - notes.length);
+  const body = summarize(argv.join(" "), captured).slice(0, Math.max(0, maxLines - 2 - notes.length));
   const head = `squeeze: ${argv.join(" ")} -> exit ${code} in ${elapsed.toFixed(1)}s  (log: ${log})`;
   const verdict = code === 0 ? "VERDICT: PASS" : "VERDICT: FAIL";
   process.stdout.write([head, ...notes, ...body, verdict].join("\n") + "\n");

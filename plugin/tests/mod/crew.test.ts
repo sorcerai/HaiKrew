@@ -122,3 +122,11 @@ test("a finished agent dropped from the roster keeps its name when SendMessage r
   noteToolCall({ agentId: "ada1", tool: "Edit", file_path: "/repo/a.ts" }, 200_000);
   expect(snapshot([], 200_100).rows.find((r) => r.id === "ada1")).toMatchObject({ name: "Ada Readmelace" });
 });
+
+test("a dropped finished agent does not reappear when the host live list still retains it as completed", () => {
+  resetCrew();
+  noteSpawn({ subagentType: "haiku-coder" }, { model: "haiku", agentId: "old1" }, 0);
+  noteStop("old1", "haiku-coder", "pass", 1000);
+  expect(snapshot([], 1000 + 60_001).rows.find((r) => r.id === "old1")).toBeUndefined();
+  expect(snapshot([{ id: "old1", type: "haiku-coder", status: "completed" }], 1000 + 60_002).rows.find((r) => r.id === "old1")).toBeUndefined();
+});

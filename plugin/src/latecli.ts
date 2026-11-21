@@ -6,6 +6,7 @@
 import type { AnalyzeIo } from "./analyze.ts";
 import { newestStore } from "./analyze.ts";
 import { isObject } from "./mod/api.ts";
+import { settingsFrom } from "./mod/config.ts";
 import { readState } from "./mod/ledger.ts";
 import { flagLate } from "./mod/late.ts";
 
@@ -21,9 +22,10 @@ export type LateIo = AnalyzeIo & {
 
 /**
  * Write {agent_id: {late_fail, late_fail_commit}} for every flagged run in the newest store file. Returns 0, or 1 when
- * there is no store file or anything fails (reported through io.err).
+ * there is no store file or anything fails (reported through io.err). When `days` is undefined, uses the stored
+ * `ledger.late_fail_days` setting (default 5).
  */
-export async function lateFailuresCmd(days: number, io: LateIo): Promise<number> {
+export async function lateFailuresCmd(days: number | undefined, io: LateIo): Promise<number> {
   try {
     const path = newestStore(io.stores());
     if (!path) {
@@ -31,11 +33,16 @@ export async function lateFailuresCmd(days: number, io: LateIo): Promise<number>
       return 1;
     }
     const text = io.read(path);
-    const stored: unknown = text === null ? undefined : JSON.parse(text);
+    if (text === null) {
+      io.err(`late-failures: could not read ${path}\n`);
+      return 1;
+    }
+    const stored: unknown = JSON.parse(text);
+    const windowDays = days ?? Number(settingsFrom(isObject(stored) ? stored.settings : undefined).ledger.late_fail_days);
     const state = readState(isObject(stored) ? stored.ledger : undefined);
-    const { runs } = await flagLate(state.runs, io.now(), days, io.git);
+    const { runs } = await flagLate(state.runs, io.now(), windowDays, io.git);
     const flagged = Object.fromEntries(
-      runs.filter((r) => r.late_fail).map((r) => [r.agent_id, { late_fail: true, late_fail_commit: r.late_fail_commit }]),
+      runs.filter((r) => r.late_fail && r.agent_id).map((r) => [r.agent_id, { late_fail: true, late_fail_commit: r.late_fail_commit }]),
     );
     io.write(JSON.stringify(flagged));
     return 0;

@@ -150,3 +150,12 @@ test("paid tokens per accepted result count Sonnet and Opus only; Haiku tokens a
   expect(haiku?.haiku_tokens).toBe(100);
   expect(haiku?.paid_tokens_per_accepted).toBeNull();
 });
+
+test("an inline checked failure resets the checker skip streak even without checker_defects", () => {
+  const runs = [
+    at(9, { checked_by: "Ada", checker_defects: 0 }),
+    at(10, { checked_by: "Bo", checker_defects: 0 }),
+    at(11, { checked_by: "inline", verdict: "fail" }),
+  ];
+  expect(checkerBucket(runs, "implement", "rust", "")).toEqual({ checked: 0, skipped: 0 });
+});

@@ -146,6 +146,9 @@ test("a folder query reaches the claims and decisions beneath it", () => {
 
 test("the query limit is a whole number from 1 to 400, 40 by default", () => {
   expect(limitOf(undefined)).toBe(40);
+  expect(limitOf(null)).toBe(40);
+  expect(limitOf("")).toBe(40);
+  expect(limitOf("   ")).toBe(40);
   expect(limitOf("abc")).toBe(40);
   expect(limitOf(7.9)).toBe(7);
   expect(limitOf(0)).toBe(1);

@@ -1,6 +1,6 @@
 # Recall: search old conversations by meaning
 
-Status: proposal, 2026-10-13. Not built.
+Status: shipped in 0.6.13 (off by default under `recall.enabled`; hand-search app still deferred).
 
 ## Problem
 

@@ -214,3 +214,12 @@ test("reset bumps generation", () => {
   expect(dagrGeneration()).toBe(before + 1);
   expect(dagrReset(SESSION, 0)).toBe(before + 2);
 });
+
+test("agents sharing an 8-character id prefix receive distinct valid task ids", () => {
+  dagrReset(SESSION, 0);
+  dagrSpawn("agent123-first", { name: "Ada", type: CODER, description: "one", model: "haiku" }, 100);
+  dagrSpawn("agent123-second", { name: "Bea", type: CODER, description: "two", model: "haiku" }, 200);
+  const doc = valid(300);
+  expect(doc.tasks.length).toBe(2);
+  expect(new Set(doc.tasks.map((t: any) => t.id)).size).toBe(2);
+});

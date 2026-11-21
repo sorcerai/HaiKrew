@@ -56,3 +56,34 @@ test("late-failures with no store file exits 1 and writes nothing", async () => 
   assert.deepEqual(written, []);
   assert.deepEqual(errs, ["late-failures: no store file\n"]);
 });
+
+test("late-failures exits 1 without overwriting when store is unreadable, and honors settings.ledger.late_fail_days when days is omitted", async () => {
+  const written: string[] = [];
+  const errs: string[] = [];
+  assert.equal(await lateFailuresCmd(undefined, fakeIo("/tmp/haikrew_inline-x.json", null, written, errs)), 1);
+  assert.deepEqual(written, []);
+  assert.match(errs[0] ?? "", /could not read/);
+
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "late-cli-days-")));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    commit(dir, "a.ts", "add a", "2026-10-01T11:00:00Z");
+    commit(dir, "a.ts", "Fix bug in a", "2026-10-11T09:00:00Z");
+    const text = JSON.stringify({
+      settings: { ledger: { late_fail_days: 15 } },
+      ledger: { runs: [
+        { ts: "2026-10-01T12:00:00Z", agent_id: "hit", verdict: "pass", repo: dir, files: ["a.ts"] },
+        { ts: "2026-10-01T12:00:00Z", agent_id: "", verdict: "pass", repo: dir, files: ["a.ts"] },
+      ], buckets: [] },
+    });
+    const out: string[] = [];
+    const e2: string[] = [];
+    const code = await lateFailuresCmd(undefined, fakeIo(join(dir, "haikrew_inline-x.json"), text, out, e2));
+    assert.equal(code, 0, e2.join(""));
+    const parsed = JSON.parse(out[0]);
+    assert.ok(parsed.hit?.late_fail === true);
+    assert.equal("" in parsed, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

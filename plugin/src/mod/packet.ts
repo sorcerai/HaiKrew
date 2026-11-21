@@ -50,14 +50,27 @@ export function buildPacket(o: PacketInput): string {
 const MARKER = /VERDICT:\s*(PASS|FAIL)\b|\b(\d+)\s+(fail(?:ed|ures?|ing)?|pass(?:ed|ing)?)\b/gi;
 
 /**
- * Whether the report claims passing tests, read from its last marker: a VERDICT line or a non-zero count of
- * passed or failed tests. A zero count says nothing. True for pass, false for fail, null when no marker says either.
+ * Whether the report claims passing tests, read line by line: a VERDICT line or non-zero pass/fail test counts.
+ * A zero count says nothing. When one line names both failures and passes (as pytest/Jest/Vitest do: "2 failed, 18 passed"),
+ * any non-zero failure on that line counts as fail unless a VERDICT on the same line settles it. True for pass, false for
+ * fail, null when no marker says either.
  */
 export function testsClaim(report: string): boolean | null {
   let claim: boolean | null = null;
-  for (const m of report.matchAll(MARKER)) {
-    if (m[1] !== undefined) claim = m[1].toLowerCase() === "pass";
-    else if (Number(m[2]) > 0) claim = (m[3] ?? "").toLowerCase().startsWith("pass");
+  for (const line of report.split(/\r\n|\r|\n/)) {
+    let verdict: boolean | null = null;
+    let passed = false;
+    let failed = false;
+    for (const m of line.matchAll(MARKER)) {
+      if (m[1] !== undefined) verdict = m[1].toLowerCase() === "pass";
+      else if (Number(m[2]) > 0) {
+        if ((m[3] ?? "").toLowerCase().startsWith("pass")) passed = true;
+        else failed = true;
+      }
+    }
+    if (verdict !== null) claim = verdict;
+    else if (failed) claim = false;
+    else if (passed) claim = true;
   }
   return claim;
 }

@@ -7,7 +7,7 @@ import { expect, test } from "claude-code/testing";
 import { checkRun } from "../../src/dagr-check.ts";
 import { dagrActive, dagrActivity, dagrDocument, dagrGeneration, dagrReset, dagrSpawn, dagrStop } from "../../src/mod/dagr-run.ts";
 import { dagrStatus, makeScheduler, setDagrStatus } from "../../src/mod/dagr-schedule.ts";
-import { dagrEnsure, dagrPublish, dagrSession, MAX_JSON, NO_CLI } from "../../src/mod/dagr-wire.ts";
+import { dagrEnsure, dagrPublish, dagrSession, dagrStart, MAX_JSON, NO_CLI } from "../../src/mod/dagr-wire.ts";
 import { resetCrew } from "../../src/mod/crew.ts";
 import { resetEffort } from "../../src/mod/effort.ts";
 import { resetSeams } from "../../src/mod/seam.ts";
@@ -130,4 +130,12 @@ test("an export switched on after session start begins its run at the next agent
   const gen = dagrGeneration();
   dagrEnsure(true, 250, io, "/repo");
   expect(dagrGeneration()).toBe(gen);
+});
+
+test("dagrStart with export disabled clears active state from an earlier session", () => {
+  const io = { after: () => undefined, run: async () => ({ exitCode: 0 }), root: "/x" };
+  dagrStart(true, 250, io, { id: "s1", cwd: "/repo" });
+  expect(dagrActive()).toBe(true);
+  dagrStart(false, 250, io, { id: "s2", cwd: "/repo" });
+  expect(dagrActive()).toBe(false);
 });

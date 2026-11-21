@@ -213,3 +213,20 @@ test("the conflict log keeps the newest 200 entries", async () => {
   expect(logged).toHaveLength(200);
   expect(logged[0]?.ts).toBe(5);
 });
+
+test("multi-path warn retry does not commit when a second path is refused, and retry is scoped to the holder", () => {
+  const { book, tick } = clockBook();
+  claimSpawn(book, WARN, spawn("A", "Ada", "a.ts"));
+  claimSpawn(book, WARN, spawn("C", "Cy", "b.ts"));
+  claimSpawn(book, WARN, spawn("B", "Bea"));
+  expect(checkWrite(book, WARN, who("B", "Bea"), ["/repo/a.ts"], ROOT).deny).toContain("held by Ada");
+  const multi = checkWrite(book, WARN, who("B", "Bea"), ["/repo/a.ts", "/repo/b.ts"], ROOT);
+  expect(multi.deny).toContain("held by Cy");
+  expect(multi.logged).toHaveLength(0);
+  expect(multi.notes).toHaveLength(0);
+  // If A's claim expires and C claims a.ts instead, B's old refusal against A does not waive C's claim.
+  stopAgent(book, "A");
+  tick(31 * MINUTE);
+  expect(checkWrite(book, WARN, who("C", "Cy"), ["/repo/a.ts"], ROOT).deny).toBeUndefined();
+  expect(checkWrite(book, WARN, who("B", "Bea"), ["/repo/a.ts"], ROOT).deny).toContain("held by Cy");
+});

@@ -422,3 +422,20 @@ test("a duplicate stop keeps the checker's verdict on the row it repeats", () =>
   expect(state.runs[0].resumes).toBeUndefined();
   expect(state.runs[0].first_checked).toBeUndefined();
 });
+
+test("a duplicate stop preserves unattributed, late_fail and decision fields from the prior row", () => {
+  const settings = defaults() as never;
+  const base = { ts: "2026-10-08T00:00:00Z", session: "s", agent_type: "haiku-coder", model: "haiku", job: "build",
+    lang: "ts", duration_s: 0, tokens_in: 0, tokens_out: 0, cache_read: 0, tool_calls: 0, attempts: 1, verdict: "pass", quality: 1 };
+  let state = addRun({ runs: [], buckets: [] }, {
+    ...base, agent_id: "a4", name: "Ada", unattributed: ["gen.ts"], late_fail: true, late_fail_commit: "abc123",
+  } as never, settings);
+  state = addRun(state, { ...base, agent_id: "a4", name: "Ada" } as never, settings);
+  expect(state.runs[0]).toMatchObject({ unattributed: ["gen.ts"], late_fail: true, late_fail_commit: "abc123" });
+});
+
+test("suggestions merge model versions by family and omit opus rules when Opus is disallowed", () => {
+  const split = only(group("claude-haiku-5-4", 2, 0), group("claude-haiku-5-5", 2, 0));
+  expect(suggestions(split, []).map((s) => s.rule)).toEqual(["job:implement+lang:rust=sonnet"]);
+  expect(suggestions(only(group("claude-sonnet-5", 4, 0)), [], false)).toEqual([]);
+});

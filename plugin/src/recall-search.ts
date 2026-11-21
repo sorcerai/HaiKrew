@@ -98,23 +98,38 @@ export async function embedTexts(http: RecallHttp, cfg: EmbedConfig, kind: "quer
 }
 
 /**
- * Every line of every shard of the given projects, in store order. Unreadable shards are counted in `skipped`. Throws
- * when a project's index was built with another model or width than `served`.
+ * Every line of every shard of the given projects, in store order. Unreadable shards (and stale sibling projects
+ * during an all-project search when at least one project matches) are counted in `skipped`. Throws when an explicitly
+ * named project, or every searched project, was built with another model or width than `served`.
  */
-async function storedLines(env: SearchEnv, projects: string[], served: Stamp, skipped: { n: number }): Promise<string[]> {
+async function storedLines(env: SearchEnv, projects: string[], served: Stamp, skipped: { n: number }, explicit: boolean): Promise<string[]> {
   const out: string[] = [];
+  let matched = 0;
+  let mismatch: Stamp | null = null;
+  let sawMismatch = false;
   for (const project of projects) {
     const dir = `${env.root}/${project}`;
     const text = await env.fs.read(`${dir}/manifest.json`).catch(() => null);
     if (text === null) continue;
-    if (!sameStamp(stampOfManifest(text), served)) {
-      throw new Error(`index built with ${stampLabel(stampOfManifest(text))}; run recall index to rebuild`);
+    const stamp = stampOfManifest(text);
+    if (!sameStamp(stamp, served)) {
+      if (explicit) throw new Error(`index built with ${stampLabel(stamp)}; run recall index to rebuild`);
+      if (!sawMismatch) {
+        sawMismatch = true;
+        mismatch = stamp;
+      }
+      skipped.n++;
+      continue;
     }
+    matched++;
     for (const shard of manifestOf(text)) {
       const body = await env.fs.read(`${dir}/${shard}`).catch(() => null);
       if (body === null) skipped.n++;
       else out.push(...linesOf(body));
     }
+  }
+  if (matched === 0 && sawMismatch) {
+    throw new Error(`index built with ${stampLabel(mismatch)}; run recall index to rebuild`);
   }
   return out;
 }
@@ -136,7 +151,7 @@ export async function searchStore(env: SearchEnv, question: string, opts: Search
   const words = queryWords(question);
   const skipped = { n: 0 };
   const hits: Hit[] = [];
-  for (const line of await storedLines(env, await projectsOf(env, opts.project), served, skipped)) {
+  for (const line of await storedLines(env, await projectsOf(env, opts.project), served, skipped, opts.project !== undefined)) {
     const row = parseStored(line);
     const vec = row ? decodeVector(row.vec) : null;
     if (!row || !vec) {

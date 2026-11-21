@@ -72,10 +72,10 @@ export async function recallMain(argv: string[]): Promise<number> {
   if (!parsed || !sub) return usage();
   const home = homedir();
   try {
-    if (sub === "index") return await indexCmd(parsed.flags, home);
+    if (sub === "index") return parsed.words.length > 0 ? usage() : await indexCmd(parsed.flags, home);
     if (sub === "search") return await searchCmd(parsed.flags, parsed.words, home);
-    if (sub === "prune") return withLock(home, () => pruneCmd(parsed.flags, home));
-    if (sub === "reset") return withLock(home, () => resetCmd(parsed.flags, home));
+    if (sub === "prune") return parsed.words.length > 0 ? usage() : await withLock(home, () => pruneCmd(parsed.flags, home));
+    if (sub === "reset") return parsed.words.length > 0 ? usage() : await withLock(home, () => resetCmd(parsed.flags, home));
     return usage();
   } catch (e) {
     process.stderr.write(`recall: ${e instanceof Error ? e.message : String(e)}\n`);
@@ -108,7 +108,7 @@ async function indexCmd(flags: Flags, home: string): Promise<number> {
   const s = recallSettings(join(home, ".claude", "plugins", "store"));
   if (flags["if-enabled"] && !s.enabled) return 0;
   const named = projectFlag(flags);
-  if (named === null) return usage();
+  if (named === null || (flags.all && named !== undefined)) return usage();
   const root = storeRoot(home);
   const http = nodeHttp(EMBED_TIMEOUT_MS);
   const io = storeIo({ root, projectsDir: join(home, ".claude", "projects"), embed: (texts) => embedTexts(http, s, "document", texts) });
@@ -140,9 +140,10 @@ async function searchCmd(flags: Flags, words: string[], home: string): Promise<n
 }
 
 function pruneCmd(flags: Flags, home: string): number {
-  const days = Number(flags["older-than"]);
-  if (flags["older-than"] === undefined || !(days >= 0)) return usage();
-  const io = storeIo({ root: storeRoot(home), projectsDir: "", embed: async () => [] });
+  const raw = flags["older-than"];
+  const days = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+  if (!Number.isFinite(days) || days < 0) return usage();
+  const io = storeIo({ root: storeRoot(home), projectsDir: "", embed: async () => ({ model: "", dims: 0, vectors: [] }) });
   const dropped = prune(io, Date.now() - days * DAY_MS);
   process.stdout.write(`recall: pruned ${dropped} lines older than ${days} days, or unreadable\n`);
   return 0;
@@ -151,7 +152,7 @@ function pruneCmd(flags: Flags, home: string): number {
 function resetCmd(flags: Flags, home: string): number {
   const project = projectFlag(flags);
   if (project === null) return usage();
-  const io = storeIo({ root: storeRoot(home), projectsDir: "", embed: async () => [] });
+  const io = storeIo({ root: storeRoot(home), projectsDir: "", embed: async () => ({ model: "", dims: 0, vectors: [] }) });
   const count = reset(io, project);
   process.stdout.write(`recall: reset ${count} index${count === 1 ? "" : "es"}\n`);
   return 0;

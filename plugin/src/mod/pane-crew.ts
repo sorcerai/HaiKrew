@@ -38,6 +38,7 @@ function member(ui: Ui, r: Row, cols: number): unknown {
         txt(ui, { color: modelColor(r.model), dimColor: !live }, modelName(r.model)),
         r.rule ? txt(ui, { dimColor: true }, `via ${r.rule}`) : null,
         r.state === "failed" ? txt(ui, { color: C.bad }, "failed") : null,
+        r.over ? txt(ui, { color: C.warn }, "!") : null,
       ]),
       txt(ui, { dimColor: true }, `${fmtElapsed(r.elapsedMs)} · ${calls}`),
     ]),

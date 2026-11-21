@@ -163,8 +163,10 @@ test("status follows the publish result, and a rejected publish is a reason", as
   setDagrStatus("");
 });
 
-test("the general group shows the dagr section, which defaults to off with a 1500 ms debounce", () => {
+test("the general group shows the dagr section, which defaults to on with a 1500 ms debounce, and every schema section is in GROUPS", () => {
   const general = GROUPS.find((g) => g.id === "general");
   expect((general?.sections as readonly string[]).includes("dagr")).toBe(true);
   expect(defaults().dagr).toEqual({ enabled: true, debounce_ms: 1500 });
+  const grouped = new Set(GROUPS.flatMap((g) => g.sections));
+  for (const section of Object.keys(defaults())) expect(grouped.has(section)).toBe(true);
 });

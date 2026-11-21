@@ -310,3 +310,10 @@ test("every review schema default validates", () => {
   expect(validate("review", "deep_inline", "yes")).not.toBe(null);
   expect(d.standard_reviewer).toBe("sonnet@medium");
 });
+
+test("a scratch path outside the repo does not escalate a docs or light change", () => {
+  const plan = reviewPlan(input({ paths: ["README.md", "/tmp/scratch.txt"], lines: 20 }), CFG, false);
+  expect(plan.tier).toBe("light");
+  const deepScratch = reviewPlan(input({ paths: ["tests/a.test.ts", "/private/var/folders/ab/T/auth.log"], lines: 10 }), CFG, false);
+  expect(deepScratch.tier).toBe("light");
+});

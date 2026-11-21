@@ -74,6 +74,11 @@ export function dagrWire(enabled: boolean, debounceMs: number, host: DagrIo, obs
 
 /** A new session: clears the run, and remembers the folder the file is written under. */
 export function dagrStart(enabled: boolean, debounceMs: number, host: DagrIo, session: { id: string; cwd: string }): void {
+  if (!enabled) {
+    cwd = "";
+    dagrReset({ id: "", cwd: "" }, Date.now());
+    return;
+  }
   dagrWire(enabled, debounceMs, host, (now) => {
     cwd = session.cwd;
     dagrReset(session, now);

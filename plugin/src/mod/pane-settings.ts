@@ -1,5 +1,5 @@
 /**
- * The Settings tab: three groups (Routing, Guards, General), each a stack of section cards with their own switch;
+ * The Settings tab: four groups (Routing, Guards, Prompt widget, General), each a stack of section cards with their own switch;
  * each field has a readable label, a one-line summary and a control that fits its type. Lists are edited one entry per row. Storage and validation are
  * unchanged: pane.ts loads and stores them, and every save goes through the schema.
  */
@@ -25,12 +25,12 @@ export function parseText(field: Field, text: string): unknown {
   return text;
 }
 
-/** The Settings tab's groups: what each covers, in the order shown. */
+/** The Settings tab's groups: what each covers, in the order shown. Every SCHEMA section appears here. */
 export const GROUPS = [
-  { id: "routing", label: "Routing", sections: ["gate", "decider"] },
-  { id: "guards", label: "Guards", sections: ["squeeze", "read_guard", "checks"] },
+  { id: "routing", label: "Routing", sections: ["gate", "decider", "review"] },
+  { id: "guards", label: "Guards", sections: ["squeeze", "read_guard", "guards", "checks", "board"] },
   { id: "widget", label: "Prompt widget", sections: ["band"] },
-  { id: "general", label: "General", sections: ["pane", "agents", "ledger", "dagr"] },
+  { id: "general", label: "General", sections: ["pane", "agents", "ledger", "dagr", "recall"] },
 ] as const;
 
 export function settingsTab(ui: Ui, act: Actions, settings: Settings, cols: number): unknown[] {
@@ -131,7 +131,7 @@ function fieldRow(act: Actions, ui: Ui, section: string, key: string, field: Fie
 function control(act: Actions, ui: Ui, id: string, section: string, key: string, field: Field, current: unknown): unknown {
   if (field.type === "bool") return switchControl(act, ui, id, section, key, Boolean(current));
   if (field.type === "enum") {
-    return hrow(ui, { columnGap: 1 }, field.choices.map((c) => ui.Button({
+    return hrow(ui, { columnGap: 1, flexWrap: "wrap" }, field.choices.map((c) => ui.Button({
       key: `${id}-${c}`, label: title(c), variant: c === current ? "primary" : "secondary",
       onPress: () => act.save(id, section, key, c),
     })));

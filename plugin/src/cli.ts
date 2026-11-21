@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import type { AnalyzeIo } from "./analyze.ts";
 import { LATE_FILE_NAME, lateFailuresCmd, type LateIo } from "./latecli.ts";
 import { defaults, validate } from "./schema.ts";
-import { listMarkdown, splitLines } from "./squeeze.ts";
+import { listMarkdown, shellSplit, splitLines } from "./squeeze.ts";
 
 const USAGE = "usage: haikrew squeeze [--max-lines N] [--wrap PREFIX] -- <cmd...> | verify | " +
   "patterns check [--dir PATH] [--max-files N] [--max-lines N] | analyze [--store PATH] | late-failures [--days N] | " +
@@ -42,9 +42,10 @@ export async function main(argv: string[]): Promise<number> {
     return analyze(flags.store as string, storeIo());
   }
   if (cmd === "late-failures") {
+    const hasDays = rest.some((a) => a === "--days" || a.startsWith("--days="));
     const flags = parseFlags(rest, { days: 5 });
-    if (!flags) return badArgs("late-failures");
-    return lateFailuresCmd(flags.days as number, lateIo());
+    if (!flags || (hasDays && validate("ledger", "late_fail_days", flags.days) !== null)) return badArgs("late-failures");
+    return lateFailuresCmd(hasDays ? (flags.days as number) : undefined, lateIo());
   }
   if (cmd === "digest") {
     if (rest.length !== 1) return badArgs("digest");
@@ -108,6 +109,11 @@ function parseSqueezeArgs(rest: string[]): { maxLines: number; wrap: string; arg
       if (!/^\d+$/.test(value) || validate("squeeze", "max_lines", Number(value)) !== null) return null;
       maxLines = Number(value);
     } else if (rest[i] === "--wrap") {
+      try {
+        shellSplit(value);
+      } catch {
+        return null;
+      }
       wrap = value;
     } else {
       return null;
@@ -131,7 +137,7 @@ function parseFlags(rest: string[], fallbacks: Record<string, number | string>):
     const raw = match[2] ?? rest[++i];
     if (!raw) return null;
     if (typeof fallbacks[match[1]] === "number") {
-      if (!/^-?\d+$/.test(raw)) return null;
+      if (!/^\d+$/.test(raw)) return null;
       out[match[1]] = Number(raw);
     } else {
       out[match[1]] = raw;
@@ -151,7 +157,14 @@ function storeIo(): AnalyzeIo {
   return {
     stores: () => {
       try {
-        return readdirSync(dir).map((name) => ({ path: join(dir, name), mtime: statSync(join(dir, name)).mtimeMs }));
+        const out: { path: string; mtime: number }[] = [];
+        for (const name of readdirSync(dir)) {
+          const path = join(dir, name);
+          try {
+            out.push({ path, mtime: statSync(path).mtimeMs });
+          } catch { /* vanished or unstatable entry */ }
+        }
+        return out;
       } catch {
         return [];
       }

@@ -3,8 +3,8 @@ import { expect, test } from "claude-code/testing";
 import { effortFor, gate, jobTag, resolveModel } from "../../src/mod/gate.ts";
 import type { GateSettings } from "../../src/mod/gate.ts";
 import { noteEffort, resetEffort, stepEffort } from "../../src/mod/effort.ts";
-import { readGuard, squeeze } from "../../src/mod/guards.ts";
-import type { ReadGuardSettings, SqueezeSettings } from "../../src/mod/guards.ts";
+import { hookGuard, readGuard, squeeze } from "../../src/mod/guards.ts";
+import type { ChecksSettings, ReadGuardSettings, SqueezeSettings } from "../../src/mod/guards.ts";
 import type { Input } from "../../src/mod/api.ts";
 import { defaults, validate } from "../../src/schema.ts";
 
@@ -195,4 +195,83 @@ test("rules_override keeps a named model when no rule matches", () => {
     .toEqual({ next: { subagentType: "general", model: "haiku", prompt: "HAIKREW job=implement" } });
   expect(gate(cfg, { subagentType: "general", model: "haiku", prompt: "HAIKREW job=review" }, passThrough))
     .toEqual({ next: { subagentType: "general", model: "sonnet", prompt: "HAIKREW job=review" } });
+});
+
+test("validate rejects prototype keys and invalid squeeze regexes, squeeze ignores invalid patterns, and nested forks obey allow_nested", () => {
+  expect(validate("gate", "toString", "x")).toMatch(/unknown setting/);
+  expect(validate("toString", "enabled", true)).toMatch(/unknown setting/);
+  expect(validate("squeeze", "patterns", ["[unclosed"])).toMatch(/not a valid regular expression/);
+  const badSqueeze: SqueezeSettings = { enabled: true, patterns: ["[unclosed", "^cargo test"], max_lines: 20, wrap_prefix: "" };
+  expect((squeeze(badSqueeze, { command: "cargo test" }, ROOT, passThrough) as { deny?: string }).deny).toContain("squeeze --max-lines 20 -- cargo test");
+  const noNested = { ...section<GateSettings>("gate"), allow_nested: false };
+  expect((gate(noNested, { subagentType: "general", parentAgentId: "p1", fork: true }, passThrough) as { deny?: string }).deny)
+    .toMatch(/allow_nested/);
+});
+
+const HOOKS_ON: ChecksSettings = { guard_hooks: true, seam_check: false, token_limits: [], token_effort_scale: false };
+const hookDeny = (command: string) => (hookGuard(HOOKS_ON, { command }, passThrough) as { deny?: string }).deny;
+const HOOK_KEY = ["core", "hooksPath"].join(".");
+
+test("the hook guard refuses git commands that set the hooks path, in any letter case", () => {
+  for (const command of [
+    `git -c ${HOOK_KEY}=/dev/null commit -m x`,
+    `git -c ${HOOK_KEY.toLowerCase()}=/dev/null commit`,
+    `git -c "${HOOK_KEY}=/dev/null" commit`,
+    `git -c ${HOOK_KEY} commit`,
+    `git config ${HOOK_KEY} /dev/null`,
+    `git config ${HOOK_KEY}=/dev/null`,
+    `git config --local core.HOOKSPATH /tmp/x`,
+    `git config --global ${HOOK_KEY} ''`,
+    `git config set ${HOOK_KEY} /tmp/x`,
+    `bash -c 'git -c ${HOOK_KEY}=/dev/null commit'`,
+    `bash <<'EOF' | tee /tmp/log\ngit -c ${HOOK_KEY}=/dev/null commit\nEOF`,
+    `timeout 60 git -c ${HOOK_KEY}=/dev/null commit`,
+    `nice git config ${HOOK_KEY} /dev/null`,
+    `sudo -u x git -c ${HOOK_KEY}=/dev/null commit`,
+    `GIT_CONFIG_PARAMETERS="'${HOOK_KEY}=/dev/null'" git commit -m x`,
+    "cd repo && git commit --no-verify -m x",
+    "git commit --no-verify",
+    "git push --no-verify",
+    'git commit \\\n  --no-verify -m "x"',
+    'git commit -m "x" \\\n  --no-verify',
+    `git \\\n -c ${HOOK_KEY}=/dev/null \\\n commit`,
+    `git -c \\\n ${HOOK_KEY}=/dev/null commit`,
+    `(git -c ${HOOK_KEY}=x commit)`,
+    `echo \`git -c ${HOOK_KEY}=x commit\``,
+    `echo $(git -c ${HOOK_KEY}=x commit)`,
+    `echo "$(git -c ${HOOK_KEY}=x commit)"`,
+    `\\git -c ${HOOK_KEY}=x commit`,
+    `{ git -c ${HOOK_KEY}=x commit; }`,
+    `${"eval ".repeat(5000)}echo hi`,
+    "cat <<EOF\n$(git commit --no-verify)\nEOF",
+    "cat > /tmp/s <<'EOF'\nfoo \\\nEOF\ngit commit --no-verify",
+  ]) {
+    expect(hookDeny(command)).toContain("skip git hooks");
+  }
+});
+
+test("the hook guard allows reading, unsetting and mentioning the hooks path", () => {
+  for (const command of [
+    `git config --get ${HOOK_KEY}`,
+    `git config --get-all ${HOOK_KEY}`,
+    `git config --unset ${HOOK_KEY}`,
+    `git config --unset-all ${HOOK_KEY}`,
+    `git config ${HOOK_KEY}`,
+    "git config --list | grep hooksPath",
+    `grep -rn ${HOOK_KEY} src`,
+    `rg ${HOOK_KEY}`,
+    `git commit -m 'fix ${HOOK_KEY} guard'`,
+    `git commit -m "mention git -c ${HOOK_KEY} in docs"`,
+    `git commit -m "a | git -c ${HOOK_KEY}=x commit"`,
+    "node --test --test-name-pattern '--no-verify'",
+    "grep -e '--no-verify' src",
+    'git commit -m "drop the --no-verify flag from docs"',
+    "eval eval echo hi",
+    "git commit -m \"$(cat <<'EOF'\nfix(guards): refuse `git commit --no-verify` on continued lines\nEOF\n)\"",
+    `gh pr create --title x --body "$(cat <<'EOF'\nRuns \`git -c ${HOOK_KEY}=/dev/null commit\` in a test\nEOF\n)"`,
+    "git commit -m \"$(cat <<\"EOF\"\nfix(guards): refuse `git commit --no-verify` and $(git commit --no-verify)\nEOF\n)\"",
+    `gh pr create --title x --body "$(cat <<"EOF"\nRuns \`git -c ${HOOK_KEY}=/dev/null commit\` in a test\nEOF\n)"`,
+  ]) {
+    expect(hookDeny(command)).toBeUndefined();
+  }
 });

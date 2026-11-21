@@ -107,8 +107,8 @@ function proposeRules(rows: OutcomeRow[], routing: Routing): ProposedRule[] {
   const out: ProposedRule[] = [];
   for (const [key, models] of byBucket(rows)) {
     const [job, lang] = JSON.parse(key) as [string, string];
-    // A rule on a job or language nobody tagged would match nothing useful.
-    if (job === "" || lang === "" || job === "unknown" || lang === "unknown") continue;
+    // A rule on a job or language nobody tagged (or an inferred ~job) would match nothing useful.
+    if (job === "" || lang === "" || job === "unknown" || lang === "unknown" || job.startsWith("~")) continue;
     const pick = cheapestPassing(models, routing.allowOpus);
     if (!pick) continue;
     const current = currentPick(routing.rules, routing.defaultModel, job, lang);

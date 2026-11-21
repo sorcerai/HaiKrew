@@ -1,6 +1,6 @@
 # Crew board: claims, contracts, decisions and status for parallel agents
 
-Status: proposal, 2026-10-13. Nothing here is built. Each phase ships behind its own setting, is measured, and is removed if it does not earn its keep (see "Keep or drop").
+Status: Phases 0, 1, 2 and 4 shipped in 0.6.12–0.6.13 (Phase 3 contracts on hold). Note: in the shipped implementation, `board.claims: warn` refuses the first conflicting write with the holder's name and lets a second attempt proceed rather than allowing the first call with a post-call warning. Each phase ships behind its own setting, is measured, and is removed if it does not earn its keep (see "Keep or drop").
 
 ## Problem
 

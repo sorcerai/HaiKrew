@@ -1,4 +1,21 @@
-HaiKrew is a Claude Code mod. It sets the model used for agent launches (the gate), adds squeeze and read guards on tool calls, keeps a ledger of agent runs, and shows the crew in a `/haikrew` pane. Release 0.1.0 introduced the gate, guards, ledger, pane, the haiku-coder and haiku-scout agents and the crew-overseer skill. Releases 0.4.0 to 0.5.5 added per-task model rules, rule effort and selectors, checks, ledger suggestions and a packaging change. Releases 0.6.0 to 0.6.5 redesigned the `/haikrew` pane and the band above the prompt, made the crew the default route for spec-able work, gave subagents names, set token warnings per model and added review tiers. The newest release covered here is 0.6.15, dated 2026-11-13. 0.6.14, dated 2026-11-02, was the first from the sorcerai/HaiKrew fork.
+HaiKrew is a Claude Code mod. It sets the model used for agent launches (the gate), adds squeeze and read guards on tool calls, keeps a ledger of agent runs, and shows the crew in a `/haikrew` pane. Release 0.1.0 introduced the gate, guards, ledger, pane, the haiku-coder and haiku-scout agents and the crew-overseer skill. Releases 0.4.0 to 0.5.5 added per-task model rules, rule effort and selectors, checks, ledger suggestions and a packaging change. Releases 0.6.0 to 0.6.5 redesigned the `/haikrew` pane and the band above the prompt, made the crew the default route for spec-able work, gave subagents names, set token warnings per model and added review tiers. The newest release covered here is 0.6.16, dated 2026-11-20. 0.6.14, dated 2026-11-02, was the first from the sorcerai/HaiKrew fork.
+
+## 0.6.16 — 2026-11-20
+
+Fixes from a full code review, each checked by a separate reviewer.
+- The `board` and `recall` tools register under the default `agents.control: off`. Before, they were never available.
+- Policy picks work on real ledgers: run stats are keyed by model family (`haiku`, `sonnet`, `opus`), not the full model id, and ledger suggestions merge across model versions.
+- A report line like `2 failed, 18 passed` now counts as failing tests, so the review tier escalates.
+- Git hook guard rewritten. It reads each shell segment and matches the hooks-path key in any case. It joins line continuations and looks inside subshells, backticks, `$( )`, `sh -c`, `eval` and unquoted heredocs, while quoted heredoc commit messages are not scanned. Reading, unsetting or grepping the hooks-path key is allowed, and so are commit messages that mention it. Nesting deeper than 8 levels is refused.
+- Read-only agents: an interpreter write (`python3 -c`, `node -e`, heredocs) is allowed when every target is a literal temp path. `git apply`, `git rm`, `git mv` and `patch` are refused, except dry runs. A bare `| tee` is allowed.
+- The decider runs only for undecided spawns. Spawn bookkeeping happens before the `git status` snapshot, so early agent events are not missed.
+- File claims: a denied later path no longer commits warn-mode retries for earlier paths, and refusals are keyed by holder. Nested forks respect `gate.allow_nested`.
+- Recall: taking the lock is atomic, and a release removes only its own lock. `prune` and `reset` wait for the lock and reject stray arguments. A search across all projects skips a sibling project with a stale embedding stamp instead of failing.
+- `haikrew late-failures` reads `ledger.late_fail_days`.
+- Ledger pane: late fails show as fails, unjudged groups no longer show as 0%, and desktop tables use the band colours. The seam-check message is left for the stop hook, and closing the agent pane no longer stops the main pane's animation.
+- The Settings pane lists every section, including guards, board, recall and the decider.
+- dagr: agents whose ids share a prefix get unique task ids.
+- Docs brought in line with the code.
 
 ## 0.6.15 — 2026-11-13
 

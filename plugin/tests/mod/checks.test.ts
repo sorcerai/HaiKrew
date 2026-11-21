@@ -15,7 +15,7 @@ const ON: ChecksSettings = { guard_hooks: true, seam_check: true, ...LIMITS };
 const OFF: ChecksSettings = { guard_hooks: false, seam_check: true, ...LIMITS };
 
 test("the hook guard denies a command that skips git hooks", () => {
-  for (const command of ["git commit --no-verify -m x", "git -c core.hooksPath=/dev/null commit", "git config core.hooksPath=x"]) {
+  for (const command of ["git commit --no-verify -m x", "git -c core.hooksPath=/dev/null commit", "git config core.hooksPath=x", "git config core.hooksPath /dev/null"]) {
     expect(typeof (hookGuard(ON, { command }, passThrough) as { deny?: string }).deny).toBe("string");
   }
 });

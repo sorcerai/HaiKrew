@@ -129,9 +129,11 @@ export async function indexProjects(io: RecallIo, projects: string[], maxBytes: 
   const indexed = new Set(io.indexed());
   for (const project of projects) {
     if (indexed.has(project) && !sameStamp(io.stampOf(project), stamp)) io.removeIndex(project);
+    const files = io.transcripts(project);
+    if (files.length === 0) continue;
     if (!sameStamp(io.stampOf(project), stamp)) io.writeStamp(project, stamp);
     const offsets = io.readOffsets(project);
-    for (const name of io.transcripts(project)) await indexTranscript(io, project, name, offsets, res, stamp);
+    for (const name of files) await indexTranscript(io, project, name, offsets, res, stamp);
   }
   evict(io, maxBytes);
   return res;
@@ -155,7 +157,7 @@ export function prune(io: RecallIo, cutoff: number): number {
 
 /** Deletes the index of one project, or of every project when none is named. Returns how many were deleted. */
 export function reset(io: RecallIo, project?: string): number {
-  const targets = project === undefined ? io.indexed() : [project];
+  const targets = project === undefined ? io.indexed() : (io.indexed().includes(project) ? [project] : []);
   for (const p of targets) io.removeIndex(p);
   return targets.length;
 }

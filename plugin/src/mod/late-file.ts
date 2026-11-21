@@ -18,7 +18,8 @@ export function parseLateFile(text: string): LateFile {
 
 /** `runs` with the file's flags applied by agent id, in the shape mergeLate takes as `flagged`. */
 export function applyLateFile(runs: Run[], file: LateFile): Run[] {
-  return runs.map((r) => (file[r.agent_id]?.late_fail === true ? { ...r, late_fail: true, late_fail_commit: file[r.agent_id].late_fail_commit } : r));
+  return runs.map((r) => (r.agent_id !== "" && Object.hasOwn(file, r.agent_id) && file[r.agent_id]?.late_fail === true
+    ? { ...r, late_fail: true, late_fail_commit: file[r.agent_id].late_fail_commit } : r));
 }
 
 /** Set when neither $.process nor the flags file is available; the Insights card says so. */

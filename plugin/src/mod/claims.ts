@@ -163,23 +163,29 @@ function clashText(path: string, claim: Claim, mode: "warn" | "deny"): string {
   return `${held}. If you must change it, retry the same write and it will go through; the director is told.`;
 }
 
+/** The refusal-table key for one (writer, holder, path) clash, so a later holder on the same path still gets its own warning. */
+const refusalKey = (writerId: string, holderId: string, path: string): string => `${writerId}\n${holderId}\n${path}`;
+
+/** Whether `writerId` has a fresh warned refusal on `path` held by `claim.holderId` that can go through on retry. */
+function canRetry(book: Book, writerId: string, path: string, claim: Claim, now: number): boolean {
+  const seen = book.refusals.get(refusalKey(writerId, claim.holderId, path));
+  return seen !== undefined && now - seen.at <= RETRY_MS;
+}
+
 /**
- * A warned write that comes back within the retry window goes through. Its open conflict closes as not backed off, and
- * the first such retry gives the director its note. Returns false when there is no refusal to retry.
+ * Commits a warned retry after every target path is confirmed allowed: closes the open conflict as not backed off, and
+ * emits the director's note on the first retry.
  */
-function retried(book: Book, writerId: string, path: string, claim: Claim, now: number, out: Outcome): boolean {
-  const seen = book.refusals.get(`${writerId}\n${path}`);
-  if (!seen || now - seen.at > RETRY_MS) return false;
-  if (!seen.retried) {
-    seen.retried = true;
-    book.open = book.open.filter((c) => {
-      if (c.writer_id !== writerId || c.path !== path) return true;
-      out.logged.push({ ...c, backed_off: false });
-      return false;
-    });
-    out.notes.push(`${path} is held by ${claim.holderName}${taskPart(claim)}; the write went through on retry`);
-  }
-  return true;
+function commitRetry(book: Book, writerId: string, path: string, claim: Claim, out: Outcome): void {
+  const seen = book.refusals.get(refusalKey(writerId, claim.holderId, path));
+  if (!seen || seen.retried) return;
+  seen.retried = true;
+  book.open = book.open.filter((c) => {
+    if (c.writer_id !== writerId || c.path !== path) return true;
+    out.logged.push({ ...c, backed_off: false });
+    return false;
+  });
+  out.notes.push(`${path} is held by ${claim.holderName}${taskPart(claim)}; the write went through on retry`);
 }
 
 /** Keeps one open conflict per writer and path, until the writer retries or stops. */
@@ -202,21 +208,26 @@ export function checkWrite(book: Book, settings: BoardSettings, writer: Writer, 
   const now = book.clock();
   const targets = [...new Set(paths.map((p) => normalise(p, base)).filter(Boolean))];
   const refuse: { path: string; claim: Claim }[] = [];
+  const retrying: { path: string; claim: Claim }[] = [];
   for (const path of targets) {
     const claim = covering(held, path);
     if (!claim || claim.holderId === writer.id || related(book, writer.id, claim.holderId)) continue;
-    if (mode === "warn" && retried(book, writer.id, path, claim, now, out)) continue;
+    if (mode === "warn" && canRetry(book, writer.id, path, claim, now)) {
+      retrying.push({ path, claim });
+      continue;
+    }
     refuse.push({ path, claim });
   }
   const [first] = refuse;
   if (first) {
     for (const { path, claim } of refuse) {
       openConflict(book, writer, path, claim, mode, now);
-      if (mode === "warn") book.refusals.set(`${writer.id}\n${path}`, { at: now, retried: false });
+      if (mode === "warn") book.refusals.set(refusalKey(writer.id, claim.holderId, path), { at: now, retried: false });
     }
     out.deny = clashText(first.path, first.claim, mode);
     return out;
   }
+  for (const { path, claim } of retrying) commitRetry(book, writer.id, path, claim, out);
   for (const path of targets) {
     if (!covering(held, path)) held.set(path, { path, holderId: writer.id, holderName: writer.name, task: writer.task, since: now });
   }

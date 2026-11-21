@@ -1,6 +1,6 @@
 # HaiKrew → dagr run file
 
-Status: approved approach; revised after Astra (gpt-6-astra via omp) review, 2026-11-13
+Status: shipped in 0.6.15; revised after Astra (gpt-6-astra via omp) review, 2026-11-13
 
 ## Intent
 
@@ -91,7 +91,7 @@ feature does not rely on dagr either (the first draft called `dagr check` at run
   as "no CLI").
 - Switching the export on mid-session starts the run at the next agent launch (the spawn hook already holds settings
   and the session folder); the session id is remembered at session start either way.
-- Scheduler (in `register.ts`): one pending timer, one in-flight publish, a dirty flag. The first change starts a
+- Scheduler (in `dagr-schedule.ts`, wired via `dagr-wire.ts`): one pending timer, one in-flight publish, a dirty flag. The first change starts a
   `debounce_ms` timer; later changes do not move its deadline. Changes during a publish coalesce into one follow-up.
   Each candidate and callback carries a run-generation token; disabling or a new session invalidates scheduled
   callbacks. A helper already running may finish its captured snapshot.

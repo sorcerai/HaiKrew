@@ -54,7 +54,7 @@ export function updateStrip(ui: Ui, act: Actions, u: { latest: string; installed
 
 /** The terminal's Home: the Crew scene and roster with token lines under them. */
 export function terminalHome(ui: Ui, data: HomeData, cols: number): unknown[] {
-  return [...crewTab(ui, data.crew, cols), ...tokensTab(ui, data.usage, data.ledger, cols)];
+  return [...crewTab(ui, data.crew, cols), ...tokensTab(ui, data.usage, data.ledger, cols, data.settings.pane.time_style as TimeStyle)];
 }
 
 /** The one-page desktop view. `gate` is the gate line pane.ts draws (it owns the switch). */
@@ -73,7 +73,7 @@ export function desktopView(ui: Ui, act: Actions, data: HomeData, gate: unknown,
       controls(ui, act, frame, data.settings),
       crewCard(ui, act, frame, data.crew, data.messages, Boolean(data.settings.gate.allow_opus), colours),
       tokenCard(ui, act, frame, data.usage, data.ledger, data.crew, inner, ink, data.settings.pane.time_style as TimeStyle, colours),
-      recordSection(ui, act, frame, data.ledger, data.settings, inner, ink),
+      recordSection(ui, act, frame, data.ledger, data.settings, inner, ink, colours),
       insightsSection(ui, act, frame, data.ledger, data.settings),
       settingsSection(ui, act, frame, data.settings, cols - 4),
     ]),
@@ -227,7 +227,7 @@ function bandDrawing(crew: Crew, width: number, opts: BandOpts): BandScene {
  * column to the next one's, the last to its bot's right edge, none past `limit` (the sun or moon's column).
  */
 export function hoverSpans(spots: Array<{ x: number; w: number }>, toCol: (x: number) => number, limit: number): Array<{ left: number; width: number }> {
-  const lefts = spots.map((s) => Math.min(toCol(s.x), limit - 1));
+  const lefts = spots.map((s) => Math.max(0, Math.min(toCol(s.x), limit - 1)));
   return spots.map((s, i) => {
     const end = Math.min(i + 1 < lefts.length ? lefts[i + 1] : toCol(s.x + s.w) + 1, limit);
     return { left: lefts[i], width: Math.max(1, end - lefts[i]) };

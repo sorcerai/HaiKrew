@@ -83,3 +83,7 @@ test("currentPick takes the first rule whose conditions hold for the job and lan
   expect(currentPick(["type:Explore=haiku", "job:implement=sonnet@high"], "haiku", "implement", "rust")).toBe("sonnet");
   expect(currentPick(["type:Explore=haiku"], "opus", "implement", "rust")).toBe("opus");
 });
+
+test("inferred jobs (~prefix) never propose routing rules", () => {
+  expect(insights(passes(10, { job: "~implement" }), SONNET_DEFAULT).rules).toEqual([]);
+});

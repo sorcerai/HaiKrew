@@ -19,6 +19,7 @@ export type Api = {
   process: { run(argv: readonly string[], init?: { cwd?: string; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string }> };
   ui: { toast(text: string): void; invalidate(id: string): void };
   clock: { after(ms: number, fn: () => void): unknown };
+  env: { get(key: string): Promise<string | undefined> };
 };
 
 /** True for a plain JSON object (not null, not an array). */

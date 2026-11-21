@@ -69,13 +69,13 @@ function refuseNamedOpus(cfg: GateSettings, model: unknown): Choice {
  */
 export function resolveModel(cfg: GateSettings, e: Input, cwd = ""): Choice {
   if (!cfg.enabled) return {};
-  // Forks inherit the parent's model on purpose, so a fork is only checked for a model it names itself.
-  if (e.fork) return refuseNamedOpus(cfg, e.model);
   const nested = Boolean(e.parentAgentId);
   if (nested && !cfg.allow_nested) {
     return { deny: "Subagents can't start agents of their own here. Do the work yourself, or set " +
       "gate.allow_nested to true in haikrew settings." };
   }
+  // Forks inherit the parent's model on purpose, so a fork is only checked for a model it names itself.
+  if (e.fork) return refuseNamedOpus(cfg, e.model);
   // A plugin's agent arrives as "<plugin>:<name>" (haikrew:haiku-coder); a pinned name matches it with or without the prefix.
   const type = String(e.subagentType ?? "");
   // A pinned type keeps the model in its own definition, so only a model the caller names is checked.

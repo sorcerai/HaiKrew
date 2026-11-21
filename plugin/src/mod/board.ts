@@ -126,6 +126,7 @@ function overlaps(a: string, b: string): boolean {
 
 /** The line limit a query asked for: a whole number from 1 to 400, 40 when none is given or it is not a number. */
 export function limitOf(value: unknown): number {
+  if (value == null || typeof value === "boolean" || (typeof value === "string" && value.trim() === "")) return 40;
   const n = Math.floor(Number(value));
   return Number.isFinite(n) ? Math.min(400, Math.max(1, n)) : 40;
 }

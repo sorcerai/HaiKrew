@@ -153,7 +153,7 @@ export function statusReport(settings: Settings, ledger: LedgerState, working: n
     ledger: models.map((m) => ({ model: m.model, runs: m.n, pass_rate: Number(m.pass_rate.toFixed(3)),
       tokens_per_run: Math.round(m.tokens_mean), seconds_per_run: Math.round(m.duration_mean) })),
     tokens_by_model: tokenTotals(ledger),
-    suggested_rules: suggestions(ledger, rules),
+    suggested_rules: suggestions(ledger, rules, Boolean(settings.gate.allow_opus)),
     settings,
   };
 }
@@ -343,7 +343,9 @@ async function boardSummary($: Api, root: string, e: Api, callerId: string, sett
   const runs = recent.filter((r) => scopeIds === null || scopeIds.has(r.agent_id))
     .map((r) => ({ name: names.get(r.agent_id) ?? r.name ?? untrackedName(r.agent_id, undefined), unattributed: r.unattributed }));
   const decisionsOn = settings.board?.decisions !== false;
-  const text = summaryText({ rows: scoped, files, scopeIds, conflicts: await readConflicts(boardStore($)),
+  const repoPrefix = `${root.replace(/\/+$/, "")}/`;
+  const conflicts = (await readConflicts(boardStore($))).filter((c) => c.path === root || c.path.startsWith(repoPrefix));
+  const text = summaryText({ rows: scoped, files, scopeIds, conflicts,
     decisions: decisionsOn ? (await readRepo(boardStore($), root)).decisions : [], decisionsOn, runs, since: lastSummary.get(key) ?? 0 });
   lastSummary.set(key, now);
   return text;
@@ -394,7 +396,7 @@ async function boardTool(e: Api, $: Api, settings: Settings): Promise<{ deny: st
   const paths = pathsOf(e.paths);
   if (paths.length === 0) return { deny: "Give the absolute paths." };
   if (action === "query") return { result: await boardQuery($, e, paths, settings) };
-  if (settings.board?.decisions === false) return { deny: "The decision log is off. The person can turn it on in /haikrew: Settings › Claims." };
+  if (settings.board?.decisions === false) return { deny: "The decision log is off. The person can turn it on in /haikrew: Settings › Guards › Claims." };
   const error = decisionTextError(String(e.text ?? ""));
   if (error) return { deny: error };
   return boardDecide($, e, paths, callerId, settings, now);

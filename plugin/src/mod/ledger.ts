@@ -336,6 +336,12 @@ function resumed(old: Run, run: Run): Run {
       name: old.name ?? run.name,
       ...(old.resumes === undefined ? {} : { resumes: old.resumes }),
       ...(old.first_checked ? { first_checked: old.first_checked } : {}),
+      ...(run.unattributed?.length ? {} : old.unattributed?.length ? { unattributed: old.unattributed } : {}),
+      ...(run.defects_found === undefined && old.defects_found !== undefined ? { defects_found: old.defects_found } : {}),
+      ...(run.checker_skipped === undefined && old.checker_skipped !== undefined ? { checker_skipped: old.checker_skipped } : {}),
+      ...(run.late_fail === undefined && old.late_fail !== undefined ? { late_fail: old.late_fail } : {}),
+      ...(run.late_fail_commit === undefined && old.late_fail_commit !== undefined ? { late_fail_commit: old.late_fail_commit } : {}),
+      ...(run.decision === undefined && old.decision !== undefined ? { decision: old.decision } : {}),
     };
   }
   const firstChecked = old.first_checked ?? (old.checked_by ? { verdict: old.verdict ?? "none", checked_by: old.checked_by } : undefined);

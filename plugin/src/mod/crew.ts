@@ -486,6 +486,7 @@ export function rowFor(id: string, now: number): Row | undefined {
 
 function mergeLive(a: LiveAgent, now: number): void {
   if (typeof a.id !== "string" || !a.id) return;
+  if (!members.has(a.id) && droppedNames.has(a.id) && a.status && LIVE_FINISHED.includes(a.status)) return;
   const m = member(a.id, now);
   if (!m.subagentType) m.subagentType = a.type ?? "";
   if (!m.description) m.description = a.description ?? "";

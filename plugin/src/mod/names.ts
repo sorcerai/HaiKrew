@@ -29,8 +29,9 @@ export function nameFromTag(prompt: unknown): string {
  * cut at " - " or " — " or a trailing period.
  */
 export function normName(s: string): string {
-  const head = s.replace(/_/g, " ").split(/ - | — /)[0] ?? "";
-  return head.replace(/\s+/g, " ").trim().replace(/\.$/, "").trim().toLowerCase();
+  const collapsed = s.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  const head = collapsed.split(/ [-–—] /)[0] ?? "";
+  return head.trim().replace(/\.$/, "").trim().toLowerCase();
 }
 
 /**

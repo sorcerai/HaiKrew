@@ -5,12 +5,12 @@
 import { tokenTotals } from "./ledger.ts";
 import type { LedgerState, ModelTokens } from "./ledger.ts";
 import { compact, empty, fillColor, fit, heading, hrow, meter, modelColor, modelName, thousands, when, txt, vcol } from "./ui.ts";
-import type { Ui } from "./ui.ts";
+import type { TimeStyle, Ui } from "./ui.ts";
 
 /** The parts of the session usage record the tab reads; any may be missing. */
 export type Usage = Record<string, any>;
 
-export function tokensTab(ui: Ui, usage: Usage, ledger: LedgerState, cols: number): unknown[] {
+export function tokensTab(ui: Ui, usage: Usage, ledger: LedgerState, cols: number, style: TimeStyle = "both"): unknown[] {
   const ctx: Usage = usage.context ?? {};
   const bw = Math.max(10, Math.min(30, cols - 40));
   const used = Number(ctx.tokens ?? 0);
@@ -22,7 +22,7 @@ export function tokensTab(ui: Ui, usage: Usage, ledger: LedgerState, cols: numbe
   ];
   for (const limit of Array.isArray(usage.rateLimits) ? usage.rateLimits : []) {
     const p = Number(limit.percentUsed ?? 0);
-    session.push(gauge(ui, String(limit.kind ?? "limit").replace(/_/g, " "), p / 100, bw, `${p}% used · resets ${when(limit.resetsAt, Date.now(), "both")}`));
+    session.push(gauge(ui, String(limit.kind ?? "limit").replace(/_/g, " "), p / 100, bw, `${p}% used · resets ${when(limit.resetsAt, Date.now(), style)}`));
   }
   if (typeof usage.cost === "number") session.push(hrow(ui, {}, [txt(ui, { dimColor: true }, fit("Cost", 12)), txt(ui, {}, `$${usage.cost.toFixed(2)}`)]));
   return [vcol(ui, {}, session), ...subagentTokens(ui, tokenTotals(ledger), bw)];

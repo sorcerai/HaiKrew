@@ -13,7 +13,7 @@ import { ruleSentence } from "./rules.ts";
 import { table } from "./svg.ts";
 import type { Cell, Ink } from "./svg.ts";
 import { C, compact, foldCard, when, duration, empty, fit, heading, hexOf, hrow, meter, modelColor, modelName, passColor, textAndControls, txt, vcol, view } from "./ui.ts";
-import type { Actions, CardFrame, TimeStyle, Ui } from "./ui.ts";
+import type { Actions, CardFrame, ModelColours, TimeStyle, Ui } from "./ui.ts";
 
 const RECENT_SHOWN = 8;
 
@@ -23,12 +23,14 @@ export function ledgerTab(ui: Ui, act: Actions, state: LedgerState, settings: Se
   if (recent.length === 0 && by_key.length === 0) return [off, empty(ui, EMPTY_WHAT, EMPTY_HINT)].filter((x) => x !== null);
   const models = byModel(by_key);
   const total = models.reduce((sum, m) => sum + m.n, 0);
+  const now = Date.now();
+  const style = settings.pane.time_style as TimeStyle;
   return [
     off,
     vcol(ui, {}, [heading(ui, "By model", `${total} ${total === 1 ? "run" : "runs"}`), modelHead(ui, cols), ...models.map((m) => modelRow(ui, m, cols))]),
-    suggestionBox(act, ui, suggestions(state, settings.gate.rules as string[])),
+    suggestionBox(act, ui, suggestions(state, settings.gate.rules as string[], Boolean(settings.gate.allow_opus))),
     vcol(ui, {}, [heading(ui, "By job and language"), detailHead(ui, cols), ...by_key.map((g) => detailRow(ui, g, cols))]),
-    vcol(ui, {}, [heading(ui, "Latest runs"), ...recent.slice(0, RECENT_SHOWN).map((r) => runRow(ui, r, cols))]),
+    vcol(ui, {}, [heading(ui, "Latest runs"), ...recent.slice(0, RECENT_SHOWN).map((r) => runRow(ui, r, cols, now, style))]),
   ].filter((x) => x !== null);
 }
 
@@ -40,7 +42,7 @@ const EMPTY_HINT = "Each finished subagent adds a run. HaiKrew guesses the job w
  * The desktop's Track record card, folded to one line until opened: how each model is doing, suggested rules,
  * and behind "Details" the per-job table and the latest runs. Tables are SVG drawn with `ink`, the colours for the app's background.
  */
-export function recordSection(ui: Ui, act: Actions, frame: CardFrame, state: LedgerState, settings: Settings, width: number, ink: Ink): unknown {
+export function recordSection(ui: Ui, act: Actions, frame: CardFrame, state: LedgerState, settings: Settings, width: number, ink: Ink, colours?: ModelColours): unknown {
   const { recent, by_key } = summary(state);
   const off = settings.ledger.enabled ? null : txt(ui, { color: C.warn }, OFF_TEXT);
   if (recent.length === 0 && by_key.length === 0) {
@@ -51,12 +53,12 @@ export function recordSection(ui: Ui, act: Actions, frame: CardFrame, state: Led
   const total = models.reduce((sum, m) => sum + m.n, 0);
   const open = Boolean(view.open["record-details"]);
   const svgOf = (source: string, alt: string): unknown => ui.Svg({ source, alt });
-  const tips = suggestions(state, settings.gate.rules as string[]);
-  const folded = models.slice(0, 3).map((m) => `${modelName(m.model)} passed ${pct(m.pass_rate)} of ${m.n}`).join(" · ") +
+  const tips = suggestions(state, settings.gate.rules as string[], Boolean(settings.gate.allow_opus));
+  const folded = models.slice(0, 3).map((m) => (m.judged > 0 ? `${modelName(m.model)} passed ${pct(m.pass_rate)} of ${m.n}` : `${modelName(m.model)} (${m.n} unjudged)`)).join(" · ") +
     (tips.length ? ` · ${tips.length} ${tips.length === 1 ? "suggestion" : "suggestions"}` : "");
   return foldCard(ui, act, frame, "card-record", "Track record", `${total} ${total === 1 ? "run" : "runs"} so far`, folded, false, [
     off,
-    svgOf(modelTable(models, width, ink), "Runs, pass rate, tokens and time per model"),
+    svgOf(modelTable(models, width, ink, colours), "Runs, pass rate, tokens and time per model"),
     suggestionBox(act, ui, tips),
     hrow(ui, {}, [ui.Button({ key: "record-details", label: open ? "▾ Details" : "▸ Details by job and latest runs",
       onPress: () => {
@@ -64,9 +66,9 @@ export function recordSection(ui: Ui, act: Actions, frame: CardFrame, state: Led
         act.redraw();
       } })]),
     open ? txt(ui, { bold: true }, "By job and language") : null,
-    open ? svgOf(detailTable(by_key, width, ink), "Runs and pass rate per model, job and language") : null,
+    open ? svgOf(detailTable(by_key, width, ink, colours), "Runs and pass rate per model, job and language") : null,
     open ? txt(ui, { bold: true }, "Latest runs") : null,
-    open ? svgOf(runTable(recent.slice(0, RECENT_SHOWN), width, ink, settings.pane.time_style as TimeStyle), "The latest runs") : null,
+    open ? svgOf(runTable(recent.slice(0, RECENT_SHOWN), width, ink, settings.pane.time_style as TimeStyle, colours), "The latest runs") : null,
   ].filter((x) => x !== null));
 }
 
@@ -82,12 +84,15 @@ function modelHead(ui: Ui, cols: number): unknown {
 
 function modelRow(ui: Ui, m: ModelStats, cols: number): unknown {
   const bw = barWidth(cols);
+  const hasJudged = m.judged > 0;
   return hrow(ui, {}, [
     txt(ui, { color: modelColor(m.model) }, "● "),
     txt(ui, {}, fit(modelName(m.model), 10)),
     txt(ui, {}, ` ${String(m.n).padStart(5)}  `),
-    bw ? meter(ui, m.pass_rate, bw, passColor(m.pass_rate)) : null,
-    txt(ui, { color: passColor(m.pass_rate) }, `${bw ? " " : ""}${pct(m.pass_rate).padStart(4)} `),
+    hasJudged && bw ? meter(ui, m.pass_rate, bw, passColor(m.pass_rate)) : null,
+    hasJudged
+      ? txt(ui, { color: passColor(m.pass_rate) }, `${bw ? " " : ""}${pct(m.pass_rate).padStart(4)} `)
+      : txt(ui, { dimColor: true }, fit("—", bw ? bw + 6 : 5)),
     txt(ui, {}, `${(lowerBound(m.estimated_runs > 0) + compact(m.tokens_mean)).padStart(8)} ${duration(m.duration_mean).padStart(8)}`),
   ]);
 }
@@ -145,11 +150,12 @@ function detailHead(ui: Ui, cols: number): unknown {
 
 function detailRow(ui: Ui, g: KeyStats, cols: number): unknown {
   const w = detailWidths(cols);
+  const hasJudged = Number(g.judged) > 0;
   const rate = Number(g.pass_rate);
   return hrow(ui, {}, [
     txt(ui, { color: modelColor(String(g.model)) }, fit(modelName(String(g.model)), 12)),
     txt(ui, {}, fit(jobLabel(String(g.job)), w.job) + fit(String(g.lang), w.lang) + String(g.n).padStart(6)),
-    txt(ui, { color: passColor(rate) }, pct(rate).padStart(6)),
+    hasJudged ? txt(ui, { color: passColor(rate) }, pct(rate).padStart(6)) : txt(ui, { dimColor: true }, "—".padStart(6)),
     txt(ui, {}, Number(g.quality_mean).toFixed(2).padStart(6)),
     txt(ui, { dimColor: true }, (lowerBound(Number(g.estimated_runs) > 0) + compact(Number(g.tokens_in_mean) + Number(g.tokens_out_mean))).padStart(8)),
   ]);
@@ -162,19 +168,25 @@ function verdictMark(verdict: string): [string, string] {
   return ["·", C.muted];
 }
 
-/** A run's verdict as the pane shows it: the checker's when one judged it, else the run's own, marked self-reported. */
+/** A run's verdict as the pane shows it: late fail overrides pass, then the checker's verdict, else the run's own. */
 function verdictLabel(r: Run): string {
+  if (r.late_fail) return "late fail";
   return judged(r) ?? `${r.self_verdict ?? "none"} (self-reported)`;
 }
 
-function runRow(ui: Ui, r: Run, cols: number): unknown {
-  const [mark, color] = verdictMark(judged(r) ?? r.self_verdict ?? "none");
-  const when = r.ts.slice(5, 16).replace("T", " ");
+function runVerdict(r: Run): string {
+  if (r.late_fail) return "fail";
+  return judged(r) ?? r.self_verdict ?? "none";
+}
+
+function runRow(ui: Ui, r: Run, cols: number, now: number, style: TimeStyle): unknown {
+  const [mark, color] = verdictMark(runVerdict(r));
+  const at = when(r.ts, now, style);
   const what = `${jobLabel(r.job)}/${r.lang}`;
   const tail = `${duration(r.duration_s)} · ${lowerBound(r.tokens_estimated)}${compact(r.tokens_in + r.tokens_out)} tok`;
   return hrow(ui, { columnGap: 1 }, [
     txt(ui, { color }, mark),
-    txt(ui, { dimColor: true }, when),
+    txt(ui, { dimColor: true }, at),
     txt(ui, { color: modelColor(r.model) }, fit(modelName(r.model), 10)),
     txt(ui, { wrap: "truncate-end" }, fit(what, Math.max(8, cols - 48))),
     txt(ui, { dimColor: true }, `${verdictLabel(r)} · ${tail}`),
@@ -182,40 +194,45 @@ function runRow(ui: Ui, r: Run, cols: number): unknown {
 }
 
 /** Per-model rows: name, runs, pass-rate bar, mean tokens and time per run, each with a tooltip. */
-function modelTable(models: ModelStats[], width: number, ink: Ink): string {
+function modelTable(models: ModelStats[], width: number, ink: Ink, colours?: ModelColours): string {
   return table([
     { label: "Model", share: 24 }, { label: "Runs", share: 10, end: true }, { label: "Pass rate", share: 38 },
     { label: "Tokens/run", share: 15, end: true }, { label: "Time/run", share: 13, end: true },
   ], models.map((m): Cell[] => [
-    { dot: modelColor(m.model), text: modelName(m.model) }, { text: String(m.n) },
-    { bar: m.pass_rate, color: hexOf(passColor(m.pass_rate)), label: pct(m.pass_rate) },
+    { dot: modelColor(m.model, colours), text: modelName(m.model) }, { text: String(m.n) },
+    m.judged > 0
+      ? { bar: m.pass_rate, color: hexOf(passColor(m.pass_rate)), label: pct(m.pass_rate) }
+      : { text: "—", muted: true },
     { text: lowerBound(m.estimated_runs > 0) + compact(m.tokens_mean) }, { text: duration(m.duration_mean), muted: true },
-  ]), width, models.map((m) => `${modelName(m.model)}: ${m.n} runs, ${pct(m.pass_rate)} passed, ` +
+  ]), width, models.map((m) => `${modelName(m.model)}: ${m.n} runs, ${m.judged > 0 ? `${pct(m.pass_rate)} passed` : "unjudged"}, ` +
     `${lowerBound(m.estimated_runs > 0)}${Math.round(m.tokens_mean).toLocaleString("en-US")} tokens and ${duration(m.duration_mean)} per run on average`), ink);
 }
 
 /** Model, job and language groups with runs, pass rate and mean tokens. */
-function detailTable(groups: KeyStats[], width: number, ink: Ink): string {
+function detailTable(groups: KeyStats[], width: number, ink: Ink, colours?: ModelColours): string {
   return table([
     { label: "Model", share: 22 }, { label: "Job", share: 18 }, { label: "Lang", share: 13 }, { label: "Runs", share: 8, end: true },
     { label: "Pass rate", share: 27 }, { label: "Tokens/run", share: 12, end: true },
   ], groups.map((g): Cell[] => [
-    { dot: modelColor(String(g.model)), text: modelName(String(g.model)) }, { text: jobLabel(String(g.job)) }, { text: String(g.lang), muted: true },
-    { text: String(g.n) }, { bar: Number(g.pass_rate), color: hexOf(passColor(Number(g.pass_rate))), label: pct(Number(g.pass_rate)) },
+    { dot: modelColor(String(g.model), colours), text: modelName(String(g.model)) }, { text: jobLabel(String(g.job)) }, { text: String(g.lang), muted: true },
+    { text: String(g.n) },
+    Number(g.judged) > 0
+      ? { bar: Number(g.pass_rate), color: hexOf(passColor(Number(g.pass_rate))), label: pct(Number(g.pass_rate)) }
+      : { text: "—", muted: true },
     { text: lowerBound(Number(g.estimated_runs) > 0) + compact(Number(g.tokens_in_mean) + Number(g.tokens_out_mean)), muted: true },
   ]), width, groups.map((g) => `${jobLabel(String(g.job))} ${g.lang} on ${modelName(String(g.model))}: ${g.n} runs, mean quality ${Number(g.quality_mean).toFixed(2)}`), ink);
 }
 
 /** The latest runs: verdict, when, model, job and language, time and tokens. */
-function runTable(runs: Run[], width: number, ink: Ink, style: TimeStyle): string {
+function runTable(runs: Run[], width: number, ink: Ink, style: TimeStyle, colours?: ModelColours): string {
   const now = Date.now();
   return table([
     { label: "", share: 5 }, { label: "When", share: 18 }, { label: "Model", share: 22 }, { label: "Job / lang", share: 29 },
     { label: "Time", share: 12, end: true }, { label: "Tokens", share: 14, end: true },
   ], runs.map((r): Cell[] => {
-    const [mark, color] = verdictMark(judged(r) ?? r.self_verdict ?? "none");
+    const [mark, color] = verdictMark(runVerdict(r));
     return [{ text: mark, bold: true, color: hexOf(color) }, { text: when(r.ts, now, style), muted: true },
-      { dot: modelColor(r.model), text: modelName(r.model) }, { text: `${jobLabel(r.job)} / ${r.lang}` },
+      { dot: modelColor(r.model, colours), text: modelName(r.model) }, { text: `${jobLabel(r.job)} / ${r.lang}` },
       { text: duration(r.duration_s), muted: true }, { text: lowerBound(r.tokens_estimated) + compact(r.tokens_in + r.tokens_out), muted: true }];
   }), width, runs.map((r) => `${r.agent_type || "agent"}: ${verdictLabel(r)}, ${r.tool_calls} tool calls, ${r.attempts} attempts`), ink);
 }

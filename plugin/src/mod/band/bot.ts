@@ -128,6 +128,7 @@ interface Geometry {
   arms: { near: ArmPose; far: ArmPose };
   bob: number;
   nearProp: string;
+  blinkSeed: number;
   uid: Uid;
 }
 
@@ -152,6 +153,9 @@ function geometry(o: BotOptions): Geometry {
     ? [{ x: cx + f * h * 0.22, near: true }]
     : [{ x: cx - h * 0.26, near: false }, { x: cx + h * 0.26, near: true }];
   const grey = !!o.grey;
+  const prefix = o.idPrefix ?? "hk";
+  let blinkSeed = cx;
+  for (const ch of prefix) blinkSeed = ((blinkSeed * 31) + ch.charCodeAt(0)) | 0;
   return {
     cx, G, h, side, f, sit, bw, bh, B, T, eyes,
     legs: o.legs ?? "stand",
@@ -165,7 +169,8 @@ function geometry(o: BotOptions): Geometry {
     arms: { near: o.arms?.near ?? "down", far: o.arms?.far ?? "down" },
     bob: o.bob ?? 0,
     nearProp: o.nearProp ?? "",
-    uid: idMaker(o.idPrefix ?? "hk"),
+    blinkSeed,
+    uid: idMaker(prefix),
   };
 }
 
@@ -191,7 +196,7 @@ function eyeOf(g: Geometry, e: { x: number; near: boolean }): string {
     default: {
       const eh = h * 0.15, ew = h * 0.075;
       const hh = eh * (m.pill ?? (m.squint && !e.near ? 0.25 : 1));
-      const blink = m.blink ? blinkAnim(g.cx) : "";
+      const blink = m.blink ? blinkAnim(g.blinkSeed) : "";
       const lid = m.lid ? `<rect x="${n(-ew * 0.8)}" y="${n(-eh / 2 - 2)}" width="${n(ew * 1.6)}" height="${n(eh / 2 + 2)}" fill="${g.base}"/>` : "";
       return `<g transform="translate(${P(ex, ey)})"><rect x="${n(-ew / 2)}" y="${n(-hh / 2)}" width="${n(ew)}" height="${n(hh)}" rx="${n(ew / 2)}" fill="${INK}">${blink}</rect>${lid}</g>`;
     }

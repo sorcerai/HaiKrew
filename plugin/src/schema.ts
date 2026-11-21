@@ -1,6 +1,6 @@
 /**
  * HaiKrew settings schema: pure data and validation, no I/O, so both the mod (no Node APIs)
- * and the CLI can import it. settings.ts adds file storage on top.
+ * and the CLI can import it. mod/config.ts merges stored settings over these defaults.
  */
 export type Value = boolean | number | string | string[];
 
@@ -13,7 +13,7 @@ export type Field = { label?: string; short?: string } & (
   | { type: "num"; default: number; min: number; max: number; help: string }
   | { type: "str"; default: string; help: string; pattern?: string }
   | { type: "enum"; default: string; choices: string[]; help: string }
-  | { type: "list"; default: string[]; help: string; pattern?: string });
+  | { type: "list"; default: string[]; help: string; pattern?: string; regex?: true });
 export type Section = { title: string; help: string; fields: Record<string, Field> };
 export type Settings = Record<string, Record<string, Value>>;
 
@@ -57,7 +57,7 @@ export const SCHEMA: Record<string, Section> = {
       instructions: { label: "Extra instructions", type: "list", default: [], pattern: `^${TERM_NOSPACE}(\\+${TERM_NOSPACE})*: .+$`,
         short: "Text added to matching subagent prompts, e.g. cwd:~/projects/*: never disable git hooks.",
         help: "Text added to the prompt of matching subagents, one entry each: <selectors>: <text>, " +
-          "e.g. cwd:~/projects/*: never disable git hooks. Same selectors as rules. Empty: prompts are not changed." },
+          "e.g. cwd:~/projects/*: never disable git hooks. Same selectors as rules, without spaces in selector values. Empty: prompts are not changed." },
     },
   },
   decider: {
@@ -86,7 +86,7 @@ export const SCHEMA: Record<string, Section> = {
     help: "Noisy shell commands are redirected through `haikrew squeeze`, which prints a short verdict and keeps the full log on disk.",
     fields: {
       enabled: { label: "Squeeze on", type: "bool", default: true, help: "Redirect matching commands." },
-      patterns: { label: "Command patterns", type: "list", default: [
+      patterns: { label: "Command patterns", type: "list", regex: true, default: [
         "^(cargo) (test|build|check|clippy)\\b", "^swift (build|test)\\b", "^xcodebuild\\b",
         "^(pytest|python3? -m pytest)\\b", "^(npm|pnpm|yarn|bun) (run )?(test|build)\\b",
         "^go (test|build)\\b", "^make\\b"],
@@ -121,7 +121,7 @@ export const SCHEMA: Record<string, Section> = {
       token_limits: { label: "Token warning per model", type: "list", default: ["haiku=800000", "sonnet=400000", "opus=200000"],
         pattern: "^(haiku|sonnet|opus)=[0-9]+$",
         short: "New-work tokens one subagent may use before HaiKrew warns, per model, e.g. haiku=800000.",
-        help: "Warn when one subagent passes its model's limit: a toast, a mark in the crew, a ! above it. Tokens are new work: " +
+        help: "Warn when one subagent passes its model's limit: a toast, a mark in the crew, and an alarm gauge in the band. Tokens are new work: " +
           "input, cache writes and output; cache reads are not counted. A model left out, or 0, never warns. " +
           "An unknown model uses the lowest limit set." },
       token_effort_scale: { label: "Scale with effort", type: "bool", default: true,
@@ -231,7 +231,7 @@ export const SCHEMA: Record<string, Section> = {
   agents: {
     title: "Agent control",
     help: "Let Claude and its agents use HaiKrew's tools: read status and the ledger, and, if allowed, change settings and rules. " +
-      "Agents can never change this setting or turn on Allow Opus.",
+      "Agents can never change this setting, turn on Allow Opus, or change gate.enabled, gate.pinned_types or gate.rules_override.",
     fields: {
       control: { label: "Agents may", type: "enum", choices: ["off", "read", "change"], default: "off",
         help: "Off: no HaiKrew tools for agents. Read: status, settings and ledger. Change: also settings and rules, each shown as a toast." },
@@ -287,8 +287,8 @@ export function defaults(): Settings {
 
 /** An error message if `value` is not valid for section.key, else null. */
 export function validate(section: string, key: string, value: unknown): string | null {
-  const f = SCHEMA[section]?.fields[key];
-  if (!f) return `unknown setting ${section}.${key}`;
+  if (!Object.hasOwn(SCHEMA, section) || !Object.hasOwn(SCHEMA[section].fields, key)) return `unknown setting ${section}.${key}`;
+  const f = SCHEMA[section].fields[key];
   switch (f.type) {
     case "bool": return typeof value === "boolean" ? null : "expected true or false";
     case "int":
@@ -303,6 +303,15 @@ export function validate(section: string, key: string, value: unknown): string |
     case "enum": return f.choices.includes(value as string) ? null : `must be one of ${f.choices.join(", ")}`;
     case "list": {
       if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) return "expected a list of text values";
+      if (f.regex) {
+        for (const v of value) {
+          try {
+            new RegExp(`^(?:${v})`);
+          } catch {
+            return `entry "${v}" is not a valid regular expression`;
+          }
+        }
+      }
       if (!f.pattern) return null;
       const pattern = new RegExp(f.pattern);
       const bad = value.find((v) => !pattern.test(v));

@@ -17,17 +17,17 @@ A subagent launched without a `model` inherits the main model, so every default 
 - **Seam check** (`classic.SubagentStop`): when the last of two or more parallel agents in one folder finishes, says to run the full verify.
 - **Squeeze** (`tool.call` on Bash): runs noisy commands such as `cargo test` or `xcodebuild` through `haikrew squeeze`, which prints a short verdict and keeps the full log on disk.
 - **Read guard** (`tool.call` on Read): a large file read without a line range returns an outline and asks for a range.
-- **Ledger** (`classic.SubagentStop`): one row per finished subagent (model, job, language, time, tokens, verdict). The verdict is the last `VERDICT: PASS|FAIL` or `STATUS: done|blocked` line of its final message (done counts as pass, blocked as fail); a run with neither is unjudged and left out of pass rates. Tokens are new work: input, cache writes and output, with cache reads kept apart, counted live from each step. Output counts in subagent transcripts are often stream-start snapshots, lower than the final count, so live counts are used when available; a run known only from its transcript shows its output as a lower bound. On its first start, 0.6.3 re-reads the transcripts of kept runs once to repair their verdicts and input tokens; their output stays marked as an estimate. The newest 200 rows are kept in full; older rows fold into monthly averages, and monthly averages older than 12 months fold into yearly ones.
-- **`/haikrew` pane**: in the desktop app one page: a pixel-art banner with the model gate switch, then Controls, Your crew (each working agent's latest message), Token use, Track record and Settings, each a card that folds to one line. The band above the prompt (Settings › Prompt widget) shows the crew as Claude bots acting out their work: the main agent first, larger and in its model's colour (Haiku purple, Sonnet teal, Opus orange by default, colours your choice), directing, waiting, resting or working, wearing a crown, wizard hat or cap; each subagent reads, edits, runs a command, searches the web, thinks, finishes, fails, or shows an alarm past its token warning. Behind them a landscape (mountains, city, forest or hills) with its atmosphere: a sky that follows your clock, sunrise to night with twinkling stars and the real moon phase, optional clouds, and snow in winter or falling leaves in autumn over forests and hills. Hovering a bot shows who it is and its latest line, with a Transcript button that opens that agent's messages and tool calls in a HaiKrew pane; hovering the sun or moon shows a button that opens this pane. The terminal gets a plain three-tab version (Home, Ledger, Settings).
+- **Ledger** (`classic.SubagentStop`): one row per finished subagent (model, job, language, time, tokens, verdict). The run's last `VERDICT: PASS|FAIL` or `STATUS: done|blocked` line is saved as `self_verdict` (a self-report). Only checker/reviewer verdicts (`checked_by`) and `late_fail` flags count as judged runs in pass rates, Track record, and Insights. Tokens are new work: input, cache writes and output, with cache reads kept apart, counted live from each step. Output counts in subagent transcripts are often stream-start snapshots, lower than the final count, so live counts are used when available; a run known only from its transcript shows its output as a lower bound. On its first start, 0.6.3 re-reads the transcripts of kept runs once to repair their verdicts and input tokens; their output stays marked as an estimate. The newest 200 rows are kept in full; older rows fold into monthly averages, and monthly averages older than 12 months fold into yearly ones.
+- **`/haikrew` pane**: in the desktop app one page: a pixel-art banner with the model gate switch, then Controls, Your crew (each working agent's latest message), Token use, Track record, Insights and Settings, each a card that folds to one line. The band above the prompt (Settings › Prompt widget) shows the crew as Claude bots acting out their work: the main agent first, larger and in its model's colour (Haiku purple, Sonnet teal, Opus orange by default, colours your choice), directing, waiting, resting or working, wearing a crown, wizard hat or cap; each subagent reads, edits, runs a command, searches the web, thinks, finishes, fails, or shows an alarm past its token warning. Behind them a landscape (mountains, city, forest or hills) with its atmosphere: a sky that follows your clock, sunrise to night with twinkling stars and the real moon phase, optional clouds, and snow in winter or falling leaves in autumn over forests and hills. Hovering a bot shows who it is and its latest line, with a Transcript button that opens that agent's messages and tool calls in a HaiKrew pane; hovering the sun or moon shows a button that opens this pane. The terminal gets a plain three-tab version (Home, Ledger, Settings).
 - **Ledger advice**: the Track record suggests a stronger model for a tagged job that keeps failing (4+ judged runs under 60%) and a cheaper one for a job a stronger model nearly always passes (8+ judged runs at 90% or more, unless the cheaper model already fails it). Runs without a `HAIKREW job=` tag get a job inferred from the prompt's opening and the agent type, shown as "(inferred)"; inferred jobs get no rule suggestions, because the gate reads only tags.
 - **Retry one model up**: a failed agent in the crew card offers "Retry on Sonnet" (or Opus, when allowed). It asks the main conversation to run the same task again on that model, so the main model still checks the result.
-- **Review tiers** (`classic.SubagentStop`): each finished agent that changed files gets a tier (light, standard or deep) from its paths, size, job, tests and its model's record. Light, for docs and tests only, is checked by an adversarial Haiku checker (`haikrew:haiku-checker`) unless `review.light_reviewer` is inline, when the main model glances and records with `record_verdict`; standard and deep go to the read-only `haikrew:sonnet-reviewer` agent at a model and effort set in Settings › Review. See Review tiers under How the crew works.
-- **Agent tools** (off by default, Settings › General › Agent control): `status`, `set_setting`, `add_rule`, `remove_rule`, `review_packet`, `record_verdict`, listed as `mcp__haikrew__<name>`. "Read" allows `status` and `review_packet`; "Change" allows all six, settings and rules validated like the pane. Agents can never change the agent-control setting or turn on Allow Opus; every change shows a toast.
+- **Review tiers** (`classic.SubagentStop`): each finished agent that changed files gets a tier (light, standard or deep) from its paths, size, job, tests and its model's record. Light, for docs and tests only, is checked by an adversarial Haiku checker (`haikrew:haiku-checker`) unless `review.light_reviewer` is inline, when the main model glances and records with `record_verdict`; standard and deep go to the read-only `haikrew:sonnet-reviewer` agent at a model and effort set in Settings › Routing › Review. See Review tiers under How the crew works.
+- **Agent tools** (`mcp__haikrew__<name>`): `board` and `recall` are always registered (controlled by `board.*` and `recall.enabled`). The remaining six — `status`, `set_setting`, `add_rule`, `remove_rule`, `review_packet`, `record_verdict` — are gated by `agents.control` (off by default, Settings › General › Agent control): "Read" allows `status` and `review_packet`; "Change" allows all six, settings and rules validated like the pane. Agents can never change `agents.control`, `gate.enabled`, `gate.allow_opus`, `gate.pinned_types`, or `gate.rules_override`; every change shows a toast.
 - **`haiku-coder` agent**: implements a tightly written spec.
 - **`haiku-scout` agent**: answers one research question with a short cited brief.
 - **`crew-overseer` skill**: the overseer workflow: write the spec, dispatch Haiku, review by tier, verify.
 - **dagr export** (on by default, Settings › General › dagr graph): while on, keeps `.dagr/haikrew.json` in the session folder a current dagr snapshot of the crew (each agent a task, with its review and verdict). Terminal CLI only. It never touches bellwether's `.dagr/run.json`, and needs no herdr or dagr to produce it; watch it with `dagr view .dagr/haikrew.json`.
-- **CLI** (`bin/haikrew.mjs`): `squeeze`, `verify`, `patterns check`.
+- **CLI** (`bin/haikrew.mjs`): `squeeze`, `verify`, `patterns check`, `analyze`, `late-failures`, `digest`, `dagr-publish`, `recall`.
 
 ## What HaiKrew changes and touches
 
@@ -35,7 +35,7 @@ A subagent launched without a `model` inherits the main model, so every default 
 - **`prompt.context`** (the context Claude reads at the start of each request): while the gate is on and `gate.delegate` is on (the default), adds a short note to the end of the CLAUDE.md text of the main conversation, never a subagent's. The note is your standing request to hand spec-able work to `haiku-coder` and `haiku-scout` and to keep design and sensitive reviews inline, and it states the current default model, Opus setting, routing rules and nesting setting, and how to follow a review note. Why: the gate only picks a model once an agent is launched, and Claude Code's own default is to start agents only when you ask; the note is what makes the crew the default. Turn `gate.delegate` off to keep the gate without the note.
 - **`turn.step`** (every model request, the main conversation's and each subagent's, passes through this hook): sets the effort of a subagent's requests when the gate chose one for it at launch (a rule's `@effort` or `gate.default_effort`). Requests of the main conversation and of other agents pass on unchanged. Nothing happens while the gate is off.
 - **`tool.call`** (all tools): notes the tool name and time for the Crew tab's live roster, then passes the call on unchanged.
-- **`tool.call`** on Bash: refuses a command containing `--no-verify`, `core.hooksPath=` or `-c core.hooksPath`, with a reason (`checks.guard_hooks`, on by default). Refuses a command that matches a squeeze pattern, with a message suggesting the `haikrew squeeze` command instead.
+- **`tool.call`** on Bash: refuses, with a reason, a command that skips git hooks (`checks.guard_hooks`, on by default): `--no-verify` as a word, a git command that sets `core.hooksPath` in any letter case (`git -c core.hooksPath=...`, `git config core.hooksPath <value>`, also inside `sh -c`), or a `GIT_CONFIG_*` assignment naming it. Each part of a `;`, `&&` or `|` chain is judged on its own; reading or unsetting the key (`--get`, `--unset`, `--list`), searching for it, and quoted text such as a commit message are allowed. Refuses a command that matches a squeeze pattern, with a message suggesting the `haikrew squeeze` command instead.
 - **`tool.call`** on Read: refuses a whole-file read of a file longer than `read_guard.max_lines`, and returns an outline so the caller can ask for a range.
 - **`session.start`**: registers the `/haikrew` command.
 - **`command.run`** for `/haikrew` (`command.run` is also the name of the call that runs a command): opens the HaiKrew pane and returns "HaiKrew pane opened."; other commands pass through untouched.
@@ -46,10 +46,10 @@ A subagent launched without a `model` inherits the main model, so every default 
 - **Ledger suggestions**: the Ledger tab suggests a rule when a job and language on one model pass less than 60% of at least 4 runs. A suggestion is added to `gate.rules` only when you press its button twice.
 - **Storage**: the mod uses `$.store` only, for settings, the ledger and review packets (the spec and report of each reviewed agent; the newest 20 are kept). The mod writes no files itself; the dagr export's helper writes `.dagr/haikrew.json` (and `.dagr/.gitignore` for a `.dagr/` it creates).
 - **Update check**: once per 6 hours (at session start, the sky timer or the first pane render, never on an agent launch) the pane reads the latest `version` from `plugin.json` on GitHub (one request, nothing sent) and, when it is newer than the installed one, shows a strip at the top of the pane and a speech bubble from the main agent in the band; the Update button runs `claude plugin update haikrew@haikrew`, only when pressed. Turn it off with `pane.update_check`.
-- **Network**: none.
-- **Programs started by the mod**: `node haikrew.mjs dagr-publish` while `dagr.enabled` is on (the default), at most once per `dagr.debounce_ms` while a crew works; nothing else. The squeeze command is only suggested to Claude, which runs it through its normal permission checks. When Claude runs `haikrew squeeze`, the CLI writes the full log under `haikrew/logs` in the system temp folder.
-- **Session usage**: the Tokens tab shows this session's context size, rate-limit use and cost from Claude Code's `$.session.usage()`, on screen only. Nothing is stored or sent.
-- **Credentials**: none read. No environment variables or keychain entries are read by the mod or the CLI. Files under `~/.claude` are not read, except subagent transcripts: the one-time ledger repair re-reads the transcripts of kept runs under `~/.claude/projects` for their verdicts and token counts, and each finished subagent's transcript is read as described under `classic.SubagentStop`.
+- **Network**: when `pane.update_check` is on (default), one GET to GitHub every 6 hours for the latest version string; when `decider.mode` is `shadow` or `decide`, requests to `decider.url`; when `recall.enabled` is on, requests to the loopback-only `recall.url`.
+- **Programs started by the mod**: on the terminal CLI surface, `node haikrew.mjs dagr-publish` (while `dagr.enabled` is on, debounced by `dagr.debounce_ms`), `node haikrew.mjs digest` (for transcripts over 4 MiB), `git` (for change tracking and late-failure detection), and `claude plugin update haikrew@haikrew` (only when you press Update). The squeeze command is only suggested to Claude, which runs it through its normal permission checks. When Claude runs `haikrew squeeze`, the CLI writes the full log under `haikrew/logs` in the system temp folder.
+- **Session usage**: the Home tab (and desktop Token use card) shows this session's context size, rate-limit use and cost from Claude Code's `$.session.usage()`, on screen only. Nothing is stored or sent.
+- **Credentials**: none read. Only `HOME` / `USERPROFILE` is read (to locate `~/.claude/plugins/store` for `haikrew-late.json` and the Recall index). Files under `~/.claude` are not read, except subagent transcripts (and `haikrew-late.json` / `haikrew-recall/` when enabled): the one-time ledger repair re-reads the transcripts of kept runs under `~/.claude/projects` for their verdicts and token counts, and each finished subagent's transcript is read as described under `classic.SubagentStop`.
 
 ## Requirements
 
@@ -71,7 +71,7 @@ Install from GitHub:
 /plugin install haikrew@haikrew
 ```
 
-The marketplace is named `haikrew` and lists one plugin, `haikrew`, whose source is `./plugin` in `.claude-plugin/marketplace.json`.
+The marketplace is named `haikrew` and lists two plugins — `haikrew` (`./plugin`) and the optional companion `clefkit` — in `.claude-plugin/marketplace.json`.
 
 ## CLI
 
@@ -80,6 +80,11 @@ The marketplace is named `haikrew` and lists one plugin, `haikrew`, whose source
 - `squeeze [--max-lines N] [--wrap PREFIX] -- <cmd...>`: runs a command, prints a short verdict and keeps the full log on disk.
 - `verify`: runs `.haikrew/verify` if present, or an inferred build and test, and prints one `VERDICT:` line.
 - `patterns check [--dir PATH] [--max-files N] [--max-lines N]`: counts the `.md` files in a patterns folder and their lines. The folder is `--dir`, resolved against the current directory, or `./patterns` by default. The caps default to 20 files and 40 lines. Exit 0 within caps, 1 with one `violation:` line per problem, 2 when the folder is missing or is not a directory (`patterns: no patterns folder at <path> (pass --dir)` on stderr). An empty folder passes.
+- `analyze [--store PATH]`: prints the routing analysis table from the ledger store.
+- `late-failures [--days N]`: flags late-failing runs in the newest store file and writes `haikrew-late.json`.
+- `digest <transcript>`: streams a subagent transcript of any size and prints one JSON summary line.
+- `dagr-publish <json>`: validates a dagr contract-v3 snapshot and atomically writes `.dagr/haikrew.json`.
+- `recall index|search|prune|reset`: manages and searches the local transcript Recall index.
 
 ## Settings
 
@@ -98,10 +103,16 @@ Settings are kept in the mod store (`$.store`, key `settings`), not in a file, a
 | `gate.rules_override` | `false` | Let rules replace a model the caller named. |
 | `gate.default_effort` | `[]` | Effort for subagents on a model when no rule sets one, e.g. `sonnet=high`. Empty: effort is left as it is. |
 | `gate.instructions` | `[]` | Text added to matching subagents' prompts: `<selectors>: <text>`, one entry per row in the pane. |
+| `decider.mode` | `"off"` | `off`, `shadow` (record picks without acting) or `decide` (apply confident picks for undecided launches). |
+| `decider.url` | `"http://127.0.0.1:8790"` | Base URL of the decision endpoint. |
+| `decider.min_runs` | `4` | Minimum judged runs in a group before the decider table includes it. |
 | `checks.guard_hooks` | `true` | Refuse Bash commands that skip git hooks. |
 | `checks.seam_check` | `false` | Also send the seam reminder as a prompt; off: it is only logged. |
-| `checks.token_limits` | `haiku=800000`, `sonnet=400000`, `opus=200000` | Warn when one subagent's new work (input, cache writes and output; cache reads not counted) passes its model's limit: a toast, a mark in the crew and a `!` above it in the band. A model left out, or `0`, never warns; an unknown model uses the lowest limit. |
+| `checks.token_limits` | `haiku=800000`, `sonnet=400000`, `opus=200000` | Warn when one subagent's new work (input, cache writes and output; cache reads not counted) passes its model's limit: a toast, a mark in the crew and an alarm gauge beside it in the band. A model left out, or `0`, never warns; an unknown model uses the lowest limit. |
 | `checks.token_effort_scale` | `true` | Multiply each limit by the agent's effort: low ×0.5, medium ×1, high ×1.5, xhigh ×2, max ×3. |
+| `guards.read_only_agents` | `true` | Refuse Bash writes outside system temp folders by `haiku-checker`, `sonnet-reviewer`, and `Explore`. |
+| `board.claims` | `"warn"` | Parallel file claim conflicts: `off`, `warn` (refuse once, allow retry) or `deny`. |
+| `board.decisions` | `true` | Allow agents to record and query decisions via the `board` tool. |
 | `review.enabled` | `true` | Pick a review tier for each finished agent that changed files. Off: finished agents are not reviewed. |
 | `review.sensitive_paths` | `["**/hooks/**", "**/auth/**", "**/*auth*", "**/*secur*", "**/*crypt*", "**/migrations/**", "**/*.lock", "**/.github/**", "**/Package.swift", "**/Cargo.toml", "**/package.json"]` | Path globs whose change always means a deep review. `**` is any folders, `*` one name, `?` one character. |
 | `review.light_paths` | `["**/*.md", "**/docs/**", "**/tests/**", "**/*.test.*", "**/*.spec.*", "**/test_*"]` | Path globs. Only changes to these can get a light review. |
@@ -112,6 +123,8 @@ Settings are kept in the mod store (`$.store`, key `settings`), not in a file, a
 | `review.deep_reviewer` | `"sonnet@high"` | Model and effort of the reviewer for a deep review. Opus needs `gate.allow_opus`; without it, Sonnet at high effort reviews. |
 | `review.deep_inline` | `false` | On: the main model reviews a deep change itself when it is at least as strong as the deep reviewer, and no reviewer runs. Off: a reviewer agent does it. |
 | `review.deep_jobs` | `["security", "migration", "concurrency", "protocol"]` | Jobs (the `HAIKREW job=` tag) that always get a deep review. |
+| `review.checker_skip_after` | `15` | Skip the light checker after this many defect-free checked runs for a group (`0` disables). |
+| `review.checker_recheck_every` | `5` | While skipped, re-check every Nth light run (`0` disables). |
 | `squeeze.enabled` | `true` | Redirect matching commands. |
 | `squeeze.patterns` | 7 regexes (cargo, swift, xcodebuild, pytest, npm/pnpm/yarn/bun, go, make) | Regexes matched against the start of a Bash command. |
 | `squeeze.max_lines` | `20` | Most lines a summary prints. Passed to the CLI as `--max-lines`. |
@@ -121,6 +134,14 @@ Settings are kept in the mod store (`$.store`, key `settings`), not in a file, a
 | `ledger.enabled` | `true` | Record finished subagents. |
 | `ledger.raw_limit` | `200` | Newest rows kept in full; older rows fold into monthly averages. |
 | `ledger.yearly_after_months` | `12` | Monthly averages older than this fold into yearly ones. |
+| `ledger.late_fail_days` | `5` | Window in days for late-failure detection. |
+| `dagr.enabled` | `true` | Publish `.dagr/haikrew.json` live during CLI sessions. |
+| `dagr.debounce_ms` | `1500` | Minimum milliseconds between dagr snapshot publishes. |
+| `recall.enabled` | `false` | Enable semantic search over past transcripts via local Embedkit. |
+| `recall.url` | `"http://127.0.0.1:18770"` | Loopback-only Embedkit URL. |
+| `recall.model` | `""` | Embedkit model ID (empty uses the server's default). |
+| `recall.dims` | `"768"` | Embedding width (`768`, `512`, `256`, `128`). |
+| `recall.max_mb` | `200` | Size cap in MB for Recall indexes (oldest sessions evicted first). |
 | `pane.open_on_start` | `false` | Open the `/haikrew` pane by itself whenever a session starts. |
 | `pane.time_style` | `"relative"` | How limit resets and past runs are shown: `relative` (in 2 h 14 min, 3 h ago), `clock` (at 6:00 PM, your time zone) or `both`. |
 | `pane.update_check` | `true` | Show when a newer HaiKrew is available. One GitHub request every 6 hours reads the latest version number; nothing is sent. |
@@ -131,7 +152,7 @@ Settings are kept in the mod store (`$.store`, key `settings`), not in a file, a
 | `band.clouds` | `true` | Pixel clouds drifting across the sky. |
 | `band.headwear` | `"crown"` | What the main agent wears: `crown`, `wizard`, `cap` or `none`. |
 | `band.haiku_color`, `band.sonnet_color`, `band.opus_color` | `#9b7fc7`, `#4f9c98`, `#d97757` | Each model's colour in the band, as `#rrggbb`. |
-| `agents.control` | `"off"` | What agents may do through HaiKrew's tools: `off`, `read` (status, settings, ledger) or `change` (also settings and rules; never agent control or Allow Opus). |
+| `agents.control` | `"off"` | What agents may do through HaiKrew's control/review tools: `off`, `read` (`status`, `review_packet`) or `change` (also `set_setting`, `add_rule`, `remove_rule`, `record_verdict`; never `agents.control`, `gate.enabled`, `gate.allow_opus`, `gate.pinned_types`, or `gate.rules_override`). `board` and `recall` are not gated by this setting. |
 
 Example: `"rules": ["job:review=sonnet", "desc:migration=sonnet"]` runs a spec headed `HAIKREW job=review` on Sonnet, and any task whose description mentions "migration" on Sonnet too. `job:implement+lang:rust=sonnet@high` runs Rust implementation specs on Sonnet at high effort; `cwd:~/projects/*=haiku` matches any session under `~/projects`. A rule that picks Opus is refused unless `gate.allow_opus` is on.
 
@@ -149,7 +170,7 @@ Each finished agent that changed files gets a tier, and the main conversation ge
 - **Standard**: anything else. The reviewer named by `review.standard_reviewer` checks the work.
 - **Deep**: a sensitive path (`review.sensitive_paths`), at least `review.deep_lines` lines, a job in `review.deep_jobs`, failing tests, or a model that passes under 60% of its judged runs at that job and language (4 or more). The reviewer is `review.deep_reviewer`.
 
-For standard and deep, the note tells the main model to launch the reviewer with `HAIKREW job=review name=<name>`. The reviewer calls `review_packet` for the packet (the spec, the agent's final report, the files changed and its test claim) and ends with `VERDICT: PASS|FAIL for <name>`. That line sets the reviewed run's verdict in the ledger, marked with the reviewer's name. The two review tools need Agent control set to read or change; the verdict line works without it.
+For standard and deep, the note tells the main model to launch the reviewer with `HAIKREW job=review name=<name>`. The reviewer calls `review_packet` for the packet (the spec, the agent's final report, the files changed and its test claim) and ends with `VERDICT: PASS|FAIL for <name>`. That line sets the reviewed run's verdict in the ledger, marked with the reviewer's name. `review_packet` works under `read` or `change`; `record_verdict` and tool-based review notes need `change`; the verdict line works without either.
 
 ### Deliberate behaviours
 
@@ -161,7 +182,7 @@ For standard and deep, the note tells the main model to launch the reviewer with
 - The desktop pane picks light or dark colours from Claude Code's `theme` setting; if the desktop app's appearance differs from that setting, the stars and chart text use the other palette. The crew, bubbles and switches show on either.
 - The agent tools (`agents.control`), the review tiers and the crew above the prompt are covered by mod tests; none has been run by a live agent yet.
 - The gate has had one live check (an agent launched with no model ran on Haiku). Per-task rules, effort, instructions and the seam check are covered by mod tests only; they have not been watched with real agents mid-run.
-- The mod parts (gate, guards, ledger, pane) run only in Claude Code. The CLI (`squeeze`, `verify`, `patterns check`) runs anywhere Node 22.18 or later runs.
+- The mod parts (gate, guards, ledger, pane) run only in Claude Code. The CLI (`squeeze`, `verify`, `patterns check`, `analyze`, `late-failures`, `digest`, `dagr-publish`, `recall`) runs anywhere Node 22.18 or later runs.
 - The squeeze hook matches the start of a command with a regex.
 - The read guard and squeeze are heuristics. They can truncate output a caller needed; the full log stays on disk for squeezed runs.
 

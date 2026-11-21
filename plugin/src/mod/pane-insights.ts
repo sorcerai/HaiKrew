@@ -29,7 +29,10 @@ export function insightsSection(ui: Ui, act: Actions, frame: CardFrame, state: L
     ]);
   }
   const nothing = ins.findings.length === 0 && ins.rules.length === 0 && ins.checkerCatch.length === 0;
-  const summary = ins.findings[0]?.text ?? "Nothing stands out yet.";
+  const summary = ins.findings[0]?.text ??
+    (ins.rules[0] ? ruleSentence(ins.rules[0].rule) : undefined) ??
+    (ins.checkerCatch[0] ? catchSentence(ins.checkerCatch[0]) : undefined) ??
+    "Nothing stands out yet.";
   return foldCard(ui, act, frame, "card-insights", "Insights", `${ins.judged} judged runs`, summary, true, [
     ...ins.findings.map((f) => txt(ui, { wrap: "wrap" }, f.text)),
     ins.checkerCatch.length ? txt(ui, { bold: true }, "Checker catch rate") : null,

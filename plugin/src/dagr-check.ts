@@ -62,9 +62,10 @@ function checkHeader(doc: Obj, add: Add): void {
   if (!isObj(doc.run)) {
     add("run", "must be an object");
   } else {
-    for (const key of ["id", "title", "started_at"]) {
+    for (const key of ["id", "title"]) {
       if (typeof doc.run[key] !== "string") add(`run.${key}`, "must be a string");
     }
+    if (!isIso(doc.run.started_at)) add("run.started_at", "must be an ISO timestamp");
   }
   if (!isIso(doc.generated_at)) add("generated_at", "must be an ISO timestamp");
   if (doc.projects !== undefined && !Array.isArray(doc.projects)) add("projects", "must be an array when present");

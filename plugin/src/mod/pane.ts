@@ -14,6 +14,7 @@ import type { LedgerState, Run } from "./ledger.ts";
 import { AGENT_TOOLS, allowed, dagrIo } from "./agents.ts";
 import { dagrActive, dagrLiveStatus } from "./dagr-run.ts";
 import { dagrSession, dagrStart, dagrWire, sessionIdOf } from "./dagr-wire.ts";
+import { ledgerLock } from "./serial.ts";
 import { SCENE_KEY } from "./pane-crew.ts";
 import { agentTranscript } from "./pane-agent.ts";
 import type { AgentMessage } from "./pane-agent.ts";
@@ -61,7 +62,7 @@ export function registerPane(on: (...args: unknown[]) => void, name = "haikrew")
     const settings = await loadSettings($);
     void dagrBegin($, e, settings);
     startUpdateCheck($, settings);
-    if (allowed(settings, "status") === null) await registerTools($);
+    await registerTools($, settings);
     if (settings.pane.open_on_start) await $.ui.open({ id: PANE, title: "HaiKrew" });
     return reply;
   });
@@ -72,6 +73,7 @@ export function registerPane(on: (...args: unknown[]) => void, name = "haikrew")
   });
 
   on("ui.close", async ($: Api, e: Api, next: (e: Api) => unknown) => {
+    // Closing the agent pane leaves the main pane's timer alone; the timer stops itself once no agent works.
     if (e.id === PANE) halt();
     return next(e);
   });
@@ -282,8 +284,10 @@ async function repairLedger($: Api): Promise<void> {
         // Too large or unreadable: this run keeps its record.
       }
     }
-    // The transcripts took a while to read, so the ledger is read again: runs stored meanwhile are kept.
-    await $.store.set("ledger", mergeRescanned(readState(await $.store.get("ledger")), rescanned));
+    // The transcripts took a while to read, so the ledger is read again under ledgerLock: runs stored meanwhile are kept.
+    await ledgerLock(async () => {
+      await $.store.set("ledger", mergeRescanned(readState(await $.store.get("ledger")), rescanned));
+    });
     await $.store.set("ledger_v3", true);
     $.ui.invalidate("ui.render");
   } catch {
@@ -360,11 +364,14 @@ async function sessionUsage($: Api): Promise<Record<string, any>> {
   }
 }
 
-/** Starts a dagr run for this session when the export is on. Never throws. */
+/** Starts a dagr run for this session when the export is on, or clears any prior session's run when off. Never throws. */
 async function dagrBegin($: Api, e: Api, settings: Settings): Promise<void> {
   try {
     dagrSession(sessionIdOf(e));
-    if (!settings.dagr.enabled) return;
+    if (!settings.dagr.enabled) {
+      dagrStart(false, Number(settings.dagr.debounce_ms), dagrIo($), { id: "", cwd: "" });
+      return;
+    }
     let cwd = "";
     try { cwd = String(await $.session.cwd()); } catch { /* no folder: the run stays inactive */ }
     dagrStart(true, Number(settings.dagr.debounce_ms), dagrIo($), { id: sessionIdOf(e), cwd });
@@ -376,9 +383,9 @@ async function dagrBegin($: Api, e: Api, settings: Settings): Promise<void> {
 /** Feeds failed and killed agents from the live list to the dagr export. Never throws. */
 async function dagrLive($: Api, list: LiveAgent[]): Promise<void> {
   try {
-    if (!dagrActive()) return;
     const bad = list.filter((a) => a.status === "failed" || a.status === "killed");
     if (bad.length === 0) return;
+    if (!dagrActive()) return;
     const dagr = (await loadSettings($)).dagr;
     dagrWire(Boolean(dagr.enabled), Number(dagr.debounce_ms), dagrIo($), (now) => {
       for (const a of bad) dagrLiveStatus(a.id, String(a.status), now);
@@ -419,13 +426,14 @@ async function apply($: Api, id: string, section: string, key: string, value: un
   const errors = await saveSettings($, { [section]: { [key]: value } });
   if (errors.length) view.errors[id] = errors.join("; ");
   else delete view.errors[id];
-  if (!errors.length && section === "agents" && value !== "off") await registerTools($);
+  if (!errors.length && section === "agents" && value !== "off") await registerTools($, await loadSettings($));
   $.ui.invalidate("ui.render");
 }
 
-/** Register the agent tools; a refusal leaves them for the next session start. The pane works without them. */
-async function registerTools($: Api): Promise<void> {
+/** Register every agent tool currently allowed (always includes board and recall); a refusal leaves them for the next session start. */
+async function registerTools($: Api, settings: Settings): Promise<void> {
   for (const spec of AGENT_TOOLS) {
+    if (allowed(settings, spec.name) !== null) continue;
     try {
       await $.tool.register(spec);
     } catch {
@@ -454,8 +462,12 @@ async function tick($: Api, desktop: boolean): Promise<void> {
     return;
   }
   const { px } = scene(crew, view.cols, view.frame);
-  const reply = await $.ui.blit({ requestId: PANE, key: SCENE_KEY, cells: packCells(px, view.cols), columns: view.cols, rows: SCENE_ROWS });
-  if (reply?.deny) return halt();
+  try {
+    const reply = await $.ui.blit({ requestId: PANE, key: SCENE_KEY, cells: packCells(px, view.cols), columns: view.cols, rows: SCENE_ROWS });
+    if (reply?.deny) return halt();
+  } catch {
+    return halt();
+  }
   if (view.frame % ROSTER_EVERY_TICKS === 0) $.ui.invalidate("ui.render");
 }
 

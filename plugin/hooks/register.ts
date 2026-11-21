@@ -9,7 +9,7 @@
 import { isObject } from "../src/mod/api.ts";
 import { settingsFrom } from "../src/mod/config.ts";
 import type { Api } from "../src/mod/api.ts";
-import { decideSpawn, decisionFor, historyFrom, noteDecision, wasExplored } from "../src/mod/decider.ts";
+import { decideSpawn, decisionFor, historyFrom, noteDecision, undecided, wasExplored } from "../src/mod/decider.ts";
 import type { DecisionRecord, DeciderSettings } from "../src/mod/decider.ts";
 import { tag as promptTag } from "../src/mod/select.ts";
 import { effortFor, gate, resolveModel } from "../src/mod/gate.ts";
@@ -60,7 +60,7 @@ export function register(on) {
     if (dcfg.mode !== "off") void deciderHealth($, dcfg);
     if (!startChecked) { startChecked = true; void lateFailures($, cfg).catch(() => undefined); }
     // Only a known-offline decider is skipped; an unknown one is tried, and the call's own timeout still applies.
-    if (dcfg.mode !== "off" && gateCfg.enabled && healthLine() === "") {
+    if (dcfg.mode !== "off" && gateCfg.enabled && healthLine() === "" && undecided(choice, e)) {
       const found = await decide($, dcfg, gateCfg, e, choice, cwd);
       if (found) {
         ({ choice, record } = found);
@@ -77,18 +77,12 @@ export function register(on) {
       // Started before the spawn, so the agent's own first writes cannot land in the snapshot.
       const snapping = repoSnapshot($, cwd);
       const reply = await next(lead);
-      const snap = await snapping;
+      // Record crew, effort, dagr, decision and seam before awaiting git status so the agent's first step sees them.
       noteSpawn(passed, reply, Date.now(), choice.rule);
       $.ui.invalidate("ui.render"); // crew changed: the band and pane redraw
       const id = typeof reply?.agentId === "string" ? reply.agentId : "";
 
-      if (id && snap) noteSnapshot(id, snap);
       if (id) {
-        claimSpawn(claimBook, cfg.board as unknown as BoardSettings, {
-          id, name: rowFor(id, Date.now())?.name ?? id, task: String(passed.description ?? ""),
-          parentId: passed.parentAgentId ? String(passed.parentAgentId) : null,
-          root: snap?.root ?? cwd, base: cwd, owns: promptTag(passed.prompt, "owns"),
-        });
         const effort = effortFor(gateCfg, choice, String(reply.model ?? passed.model ?? ""));
         if (effort) noteEffort(id, effort);
         dagrEnsure(Boolean(cfg.dagr.enabled), Number(cfg.dagr.debounce_ms), dagrIo($), cwd);
@@ -98,6 +92,15 @@ export function register(on) {
         }, now));
         if (record) noteDecision(id, record);
         noteSeamStart(id, cwd);
+      }
+      const snap = await snapping;
+      if (id && snap) noteSnapshot(id, snap);
+      if (id) {
+        claimSpawn(claimBook, cfg.board as unknown as BoardSettings, {
+          id, name: rowFor(id, Date.now())?.name ?? id, task: String(passed.description ?? ""),
+          parentId: passed.parentAgentId ? String(passed.parentAgentId) : null,
+          root: snap?.root ?? cwd, base: cwd, owns: promptTag(passed.prompt, "owns"),
+        });
       }
       return reply;
     }, cwd);

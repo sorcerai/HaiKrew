@@ -6,7 +6,7 @@
 
 /** Paths that are scratch space, not the agent's working tree: they never count toward review size or tier. */
 export function outsideTree(path: string): boolean {
-  return /^(?:\/tmp|\/private\/tmp|\/var\/folders)(?:\/|$)/.test(path) || /(?:^|\/)scratchpad(?:\/|$)/.test(path);
+  return /^(?:\/tmp|\/private\/tmp|\/var\/folders|\/private\/var\/folders)(?:\/|$)/.test(path) || /(?:^|\/)scratchpad(?:\/|$)/.test(path);
 }
 
 /**

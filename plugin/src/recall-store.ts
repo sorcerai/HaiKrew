@@ -35,10 +35,22 @@ export function storeIo(opts: { root: string; projectsDir: string; embed: Recall
     transcripts: (p) => listNames(join(projectsDir, p)).filter((n) => n.endsWith(".jsonl") && isFile(join(projectsDir, p, n))),
     readFrom: (p, name, from) => {
       const path = join(projectsDir, p, name);
-      const buf = Buffer.alloc(Math.max(0, statSync(path).size - from));
-      const fd = openSync(path, "r");
+      let fd: number;
       try {
-        return buf.subarray(0, readSync(fd, buf, 0, buf.length, from));
+        fd = openSync(path, "r");
+      } catch {
+        return Buffer.alloc(0);
+      }
+      try {
+        const len = Math.max(0, fstatSync(fd).size - from);
+        const buf = Buffer.alloc(len);
+        let got = 0;
+        while (got < len) {
+          const n = readSync(fd, buf, got, len - got, from + got);
+          if (n <= 0) break;
+          got += n;
+        }
+        return buf.subarray(0, got);
       } finally {
         closeSync(fd);
       }
@@ -163,15 +175,29 @@ function writeManifest(d: string, shards: string[]): void {
 export function takeLock(root: string): (() => void) | null {
   mkdirSync(root, { recursive: true });
   const path = join(root, LOCK);
+  const token = `${process.pid} ${Date.now()}`;
+  const claim = (): (() => void) | null => {
+    try {
+      writeFileSync(path, token, { flag: "wx" });
+      return () => {
+        if (readText(path) === token) rmSync(path, { force: true });
+      };
+    } catch {
+      return null;
+    }
+  };
+  const first = claim();
+  if (first) return first;
   const held = /^(\d+) (\d+)$/.exec(readText(path) ?? "");
-  if (held && !stale(Number(held[1]), Number(held[2]))) return null;
-  rmSync(path, { force: true });
-  try {
-    writeFileSync(path, `${process.pid} ${Date.now()}`, { flag: "wx" });
-  } catch {
-    return null;
+  if (held) {
+    if (!stale(Number(held[1]), Number(held[2]))) return null;
+  } else {
+    let mtime = 0;
+    try { mtime = statSync(path).mtimeMs; } catch { mtime = 0; }
+    if (mtime > 0 && Date.now() - mtime < 5000) return null;
   }
-  return () => rmSync(path, { force: true });
+  rmSync(path, { force: true });
+  return claim();
 }
 
 /** Whether a lock's owner is gone or the lock is too old. */

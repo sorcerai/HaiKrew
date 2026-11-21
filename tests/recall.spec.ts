@@ -11,7 +11,7 @@ import { embedTexts, formatHits, manifestOf, searchStore, stampOfManifest } from
 import type { RecallFs, RecallHttp, SearchEnv } from "../plugin/src/recall-search.ts";
 import type { Stamp } from "../plugin/src/recall.ts";
 import { nodeFs, storeIo, takeLock } from "../plugin/src/recall-store.ts";
-import { folderOf } from "../plugin/src/recallcli.ts";
+import { folderOf, recallMain } from "../plugin/src/recallcli.ts";
 import { recallTool } from "../plugin/src/mod/recall-tool.ts";
 import { validate } from "../plugin/src/schema.ts";
 import type { Settings } from "../plugin/src/schema.ts";
@@ -365,4 +365,31 @@ test("the store lock is held by a live process, and a dead one's lock is taken o
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("recallMain rejects stray positional args and empty --older-than, and multi-project search skips a stale sibling", async () => {
+  assert.equal(await recallMain(["reset", "unexpected-project"]), 2);
+  assert.equal(await recallMain(["index", "extra"]), 2);
+  assert.equal(await recallMain(["prune", "--older-than", ""]), 2);
+  assert.equal(await recallMain(["prune", "--older-than", "   "]), 2);
+
+  const m = memoryIo({ empty: {}, live: { "s.jsonl": user("s", T, "hello world") } });
+  await indexProjects(m.io, ["empty", "live"], 1e9);
+  assert.equal(m.io.indexed().includes("empty"), false);
+  assert.equal(reset(m.io, "no-such-project"), 0);
+
+  const files = {
+    "/r/good/manifest.json": JSON.stringify({ shards: ["0001.jsonl"], model: MODEL, dims: 3 }),
+    "/r/good/0001.jsonl": row("good", "s1", 1, T, "person", "matching chunk", [1, 0, 0]),
+    "/r/stale/manifest.json": JSON.stringify({ shards: ["0001.jsonl"], model: "old-model", dims: 3 }),
+    "/r/stale/0001.jsonl": row("stale", "s2", 1, T, "person", "stale chunk", [1, 0, 0]),
+  };
+  const res = await searchStore({ root: "/r", url: "http://127.0.0.1:18770", model: "", dims: 3, fs: fakeFs(files), http: queryHttp([1, 0, 0]) }, "matching");
+  assert.equal(res.hits.length, 1);
+  assert.equal(res.hits[0].project, "good");
+  assert.equal(res.skipped, 1);
+  await assert.rejects(
+    searchStore({ root: "/r", url: "http://127.0.0.1:18770", model: "", dims: 3, fs: fakeFs(files), http: queryHttp([1, 0, 0]) }, "matching", { project: "stale" }),
+    { message: "index built with old-model@3; run recall index to rebuild" },
+  );
 });
